@@ -1,0 +1,54 @@
+# Deploy a MaizeHost function from GitHub Actions.
+#
+# Save this file as .github/workflows/maizehost.yml in your repository.
+#
+# Setup, once:
+#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#      functions:deploy scope. Copy it: it's shown only once.
+#   2. In GitHub, go to Settings → Secrets and variables → Actions → New repository secret.
+#      Name it MAIZEHOST_TOKEN and paste the token.
+#   3. Commit a maizehost.yaml (run `maizehost init` to write one).
+#
+# Every push to main then deploys the function as a new version. A commit that is already live
+# makes no new version, so re-running is safe.
+#
+# Shorter: the MaizeHost Action does the same in one step, and gives you the version and address
+# as outputs:
+#
+#   - uses: tekscopes/maizehost-cli/action@v1
+#     with:
+#       token: ${{ secrets.MAIZEHOST_TOKEN }}
+
+name: Deploy to MaizeHost
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time per branch; a newer push waits for the one running.
+concurrency:
+  group: maizehost-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build your code first, if it needs it. For example, for Node.js:
+      # - uses: actions/setup-node@v4
+      #   with:
+      #     node-version: 20
+      # - run: npm ci && npm run build
+
+      - name: Install the MaizeHost CLI
+        run: |
+          curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Deploy
+        run: maizehost deploy
+        env:
+          MAIZEHOST_TOKEN: ${{ secrets.MAIZEHOST_TOKEN }}

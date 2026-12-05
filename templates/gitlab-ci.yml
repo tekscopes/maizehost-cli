@@ -1,0 +1,32 @@
+# Deploy a MaizeHost function from GitLab CI/CD.
+#
+# Add this job to your .gitlab-ci.yml (or save this file as .gitlab-ci.yml).
+#
+# Setup, once:
+#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#      functions:deploy scope. Copy it: it's shown only once.
+#   2. In GitLab, go to Settings → CI/CD → Variables → Add variable.
+#      Key: MAIZEHOST_TOKEN. Value: the token. Tick "Mask variable" and "Protect variable".
+#      (A protected variable is only given to jobs on protected branches, like main.)
+#   3. Commit a maizehost.yaml (run `maizehost init` to write one).
+#
+# Every push to the default branch then deploys the function as a new version. A commit that is
+# already live makes no new version, so re-running is safe.
+
+stages:
+  - deploy
+
+maizehost-deploy:
+  stage: deploy
+  # Any image with sh, curl and git works. Pick one that can also build your code.
+  image: node:20
+  resource_group: maizehost        # one deploy at a time
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
+    - export PATH="$HOME/.local/bin:$PATH"
+  script:
+    # Build your code first, if it needs it, e.g.: npm ci && npm run build
+    # MAIZEHOST_TOKEN comes from the CI/CD variable; the CLI reads it from the environment.
+    - maizehost deploy

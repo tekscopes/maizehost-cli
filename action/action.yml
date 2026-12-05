@@ -1,0 +1,182 @@
+name: Deploy a MaizeHost function
+description: Deploy a function to MaizeHost from the maizehost.yaml in your repository, with the maizehost CLI.
+author: MaizeHost
+branding:
+  icon: upload-cloud
+  color: green
+
+inputs:
+  token:
+    description: >-
+      A workspace access token (mzh_…) with the functions:deploy scope. Keep it in a secret,
+      e.g. token: secrets.MAIZEHOST_TOKEN in an expression.
+    required: true
+  config:
+    description: The function's config file, relative to working-directory.
+    required: false
+    default: maizehost.yaml
+  working-directory:
+    description: The folder to deploy from (where the config file and the code are).
+    required: false
+    default: .
+  message:
+    description: A note for this version (up to 200 characters). Default the last commit's subject.
+    required: false
+    default: ""
+  version:
+    description: The CLI version to install, e.g. 1.0.0. Default the latest.
+    required: false
+    default: latest
+  api:
+    description: The API address. Leave empty for https://api.maizehost.com/v1.
+    required: false
+    default: ""
+
+outputs:
+  version:
+    description: The function's version that is live now (a number).
+    value: ${{ steps.deploy.outputs.version }}
+  url:
+    description: The function's address (empty for a scheduled function).
+    value: ${{ steps.deploy.outputs.url }}
+  deploy-id:
+    description: The deploy's id. Look it up with GET /v1/deploys/{deployId}.
+    value: ${{ steps.deploy.outputs.deploy-id }}
+  unchanged:
+    description: "true when this commit was already live and nothing else changed (no new version), else false."
+    value: ${{ steps.deploy.outputs.unchanged }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the MaizeHost CLI
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        # The installer downloads the version asked for (MAIZEHOST_VERSION, default the latest) and checks its
+        # checksum. MAIZEHOST_DOWNLOAD_BASE, if set on the job, is passed on to it as it is.
+        if [ -n "${INPUT_VERSION}" ] && [ "${INPUT_VERSION}" != "latest" ]; then
+          export MAIZEHOST_VERSION="${INPUT_VERSION#v}"
+        else
+          unset MAIZEHOST_VERSION || true
+        fi
+        curl -fsSL "https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh" | sh
+        # The installer uses ~/.local/bin when /usr/local/bin isn't writable.
+        echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+        export PATH="${HOME}/.local/bin:${PATH}"
+        maizehost version
+
+    - name: Deploy the function
+      id: deploy
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MAIZEHOST_TOKEN: ${{ inputs.token }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_MESSAGE: ${{ inputs.message }}
+        INPUT_API: ${{ inputs.api }}
+      run: |
+        # The runner starts bash with -e; this step checks each result itself, so a failed deploy still gets its message.
+        set +e
+        set -uo pipefail
+        export PATH="${HOME}/.local/bin:${PATH}"
+
+        # Hide the token in every log line from here on. It's only ever passed in the environment.
+        if [ -n "${MAIZEHOST_TOKEN}" ]; then
+          echo "::add-mask::${MAIZEHOST_TOKEN}"
+        else
+          echo "::error title=MaizeHost deploy::The token input is empty. Add your access token as a repository secret named MAIZEHOST_TOKEN and pass it to the token input. (Secrets aren't given to workflows run from forks.)"
+          exit 1
+        fi
+        export CI=true
+        if [ -n "${INPUT_API}" ]; then export MAIZEHOST_API="${INPUT_API}"; fi
+
+        args=(deploy --json -f "${INPUT_CONFIG}")
+        if [ -n "${INPUT_MESSAGE}" ]; then args+=(--message "${INPUT_MESSAGE}"); fi
+
+        out="$(mktemp)"
+        err="$(mktemp)"
+        maizehost "${args[@]}" >"${out}" 2>"${err}"
+        status=$?
+        # The CLI's progress and messages, as it printed them.
+        cat "${err}" >&2
+
+        # The JSON answer: the last line of the output that is a JSON object.
+        json="$(grep -E '^[[:space:]]*\{' "${out}" | tail -n 1 || true)"
+
+        # read_json FIELD: prints a field of the answer, or nothing (null and missing are empty).
+        read_json() {
+          if command -v jq >/dev/null 2>&1; then
+            printf '%s' "${json}" | jq -r --arg k "$1" 'getpath($k | split(".")) | if . == null then "" else tostring end' 2>/dev/null
+          elif command -v python3 >/dev/null 2>&1; then
+            printf '%s' "${json}" | python3 -c '
+        import json, sys
+        try:
+            value = json.load(sys.stdin)
+            for part in sys.argv[1].split("."):
+                value = value.get(part) if isinstance(value, dict) else None
+        except Exception:
+            value = None
+        if value is None:
+            print("")
+        elif isinstance(value, bool):
+            print("true" if value else "false")
+        else:
+            print(value)
+        ' "$1" 2>/dev/null
+          fi
+        }
+
+        # Workflow commands need %, CR and LF escaped.
+        escape() { printf '%s' "$1" | sed -e 's/%/%25/g' | tr -d '\r' | awk 'BEGIN { ORS = "" } NR > 1 { print "%0A" } { print }'; }
+
+        if [ "${status}" -ne 0 ]; then
+          message="$(read_json error.message)"
+          deploy_id="$(read_json error.deployId)"
+          if [ -z "${message}" ]; then
+            # The CLI's own error line (✗ …), else whatever it printed last.
+            message="$(grep -E '✗' "${err}" | tail -n 1 | sed -E 's/^[[:space:]]*✗[[:space:]]*//' || true)"
+          fi
+          if [ -z "${message}" ]; then
+            message="$(grep -vE '^[[:space:]]*$' "${err}" "${out}" 2>/dev/null | tail -n 1 | sed -E 's/^[^:]*://' || true)"
+          fi
+          if [ -z "${message}" ]; then message="The deploy failed (exit code ${status})."; fi
+          if [ -n "${deploy_id}" ]; then message="${message} (deploy ${deploy_id})"; fi
+          echo "::error title=MaizeHost deploy failed::$(escape "${message}")"
+          rm -f "${out}" "${err}"
+          exit "${status}"
+        fi
+
+        if [ -z "${json}" ]; then
+          echo "::error title=MaizeHost deploy::The deploy finished, but the CLI didn't print its JSON answer. Check the CLI version."
+          rm -f "${out}" "${err}"
+          exit 1
+        fi
+
+        version="$(read_json version)"
+        url="$(read_json url)"
+        deploy_id="$(read_json deployId)"
+        unchanged="$(read_json unchanged)"
+        function_name="$(read_json function)"
+        [ -n "${unchanged}" ] || unchanged=false
+
+        {
+          echo "version=${version}"
+          echo "url=${url}"
+          echo "deploy-id=${deploy_id}"
+          echo "unchanged=${unchanged}"
+        } >> "${GITHUB_OUTPUT}"
+
+        if [ "${unchanged}" = "true" ]; then
+          line="${function_name}: unchanged, version ${version} is live"
+        else
+          line="${function_name}: version ${version} is live"
+        fi
+        if [ -n "${url}" ]; then line="${line} · ${url}"; fi
+        echo "${line}"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          echo "### MaizeHost: ${line}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+        rm -f "${out}" "${err}"

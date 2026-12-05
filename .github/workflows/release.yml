@@ -1,0 +1,40 @@
+# Release the maizehost CLI. Lives at the root of the CLI's public repo: pushing a tag v1.2.0 tests, builds every
+# platform with build.sh and publishes a GitHub Release with the archives, checksums.txt and install.sh, so
+#   <releases>/latest/download/<file>  and  <releases>/download/v1.2.0/<file>
+# are what install.sh downloads.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt needed"; exit 1; }
+          go vet ./...
+          go test -race ./...
+          bash -n build.sh
+          sh -n install.sh
+
+      - name: Build
+        run: ./build.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/checksums.txt install.sh \
+            --title "maizehost $GITHUB_REF_NAME" --generate-notes --verify-tag

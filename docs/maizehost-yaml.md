@@ -1,0 +1,254 @@
+# maizehost.yaml reference
+
+`maizehost.yaml` describes one function: its name, how it runs and which files are its code. Keep it in your
+repository, next to the code. `maizehost deploy` and the GitHub Action read it.
+
+`maizehost init` writes one with comments. A full example:
+
+```yaml
+function: orders-webhook        # the function's name in your workspace
+runtime: nodejs20               # or "Node.js 20"
+handler: index.handler
+size: small                     # or memory: 256 (not both)
+timeout: 30                     # seconds
+trigger:
+  http: { public: true }
+env:
+  NODE_ENV: production
+  LOG_LEVEL: info
+include: [dist/**, package.json, node_modules/**]
+exclude: ["*.zip", .env*]
+```
+
+## The keys
+
+| Key | Required | Example | What it is |
+|---|---|---|---|
+| [`function`](#function) | always | `orders-webhook` | The function's name. |
+| [`runtime`](#runtime) | first deploy | `nodejs20` | The language and version it runs on. |
+| [`handler`](#handler) | first deploy | `index.handler` | The code it calls on each request or run. |
+| [`size`](#size-and-memory) | no | `small` | A size from the list. Sets the memory. |
+| [`memory`](#size-and-memory) | no | `256` | Memory in MB, instead of a size. |
+| [`timeout`](#timeout) | no | `30` | Seconds a run may take. |
+| [`region`](#region) | no | | Where the function runs. First deploy only. |
+| [`trigger`](#trigger) | no | `http: { public: true }` | What runs it: HTTP requests or a schedule. |
+| [`env`](#env) | no | `NODE_ENV: production` | Its settings (environment variables). |
+| [`include`](#include-and-exclude) | no | `[dist/**, package.json]` | The files that make up the code. |
+| [`exclude`](#include-and-exclude) | no | `[.env*]` | Files to leave out. |
+
+"First deploy" means the key is needed to **make** the function. After that, leave a key out to keep what the
+function has, or change it to change the function.
+
+Unknown keys are an error, so a typo doesn't go unnoticed. Errors name the line:
+
+```
+✗ maizehost.yaml line 4: timeout must be a number of seconds
+```
+
+### `function`
+
+The function's name in your workspace: 1 to 64 letters, digits, hyphens (`-`) or underscores (`_`).
+
+The name is how the CLI and the API find the function. If the workspace has no function by this name, the first
+deploy makes it. If it has one, the deploy changes it. Renaming in the file means a **new** function.
+
+### `runtime`
+
+Our id or our name, from this list (your workspace may offer fewer):
+
+| id | name |
+|---|---|
+| `nodejs20` | Node.js 20 |
+| `nodejs18` | Node.js 18 |
+| `python3.12` | Python 3.12 |
+| `python3.11` | Python 3.11 |
+| `python3.10` | Python 3.10 |
+| `python3.9` | Python 3.9 |
+| `java21` | Java 21 |
+| `java17` | Java 17 |
+| `java11` | Java 11 |
+| `dotnet8` | .NET 8 |
+| `dotnet6` | .NET 6 |
+| `ruby3.3` | Ruby 3.3 |
+| `ruby3.2` | Ruby 3.2 |
+
+Both forms work: `runtime: nodejs20` or `runtime: "Node.js 20"`. Quote a name that has spaces.
+
+### `handler`
+
+The function your code exports, as `<file>.<function>`, with the file path from the top of the zip and no
+extension:
+
+| Runtime | File | Handler |
+|---|---|---|
+| Node.js | `index.js` with `exports.handler = async (event) => …` | `index.handler` |
+| Node.js | `dist/server.js` with `exports.main = …` | `dist/server.main` |
+| Python | `main.py` with `def handler(event, context):` | `main.handler` |
+| Ruby | `app.rb` with `def handler(event:, context:)` | `app.handler` |
+
+### `size` and `memory`
+
+Give one of them, not both. Without either, a new function gets 128 MB.
+
+| `size` | Memory |
+|---|---|
+| `tiny` | 128 MB |
+| `small` | 256 MB |
+| `medium` | 512 MB |
+| `large` | 1 GB |
+| `x-large` | 2 GB |
+
+These are the standard sizes; the console's size list shows the ones your workspace offers. Or set the memory
+directly in MB:
+
+```yaml
+memory: 768
+```
+
+More memory also means more CPU, so a function that does heavy work often finishes faster with more. The most a
+function can have is 3008 MB unless your workspace's limit says otherwise (see [Limits](limits.md)).
+
+### `timeout`
+
+How many seconds one run may take before it's stopped. A whole number. A new function gets 30 seconds. The most is
+300 seconds unless your workspace's limit says otherwise.
+
+### `region`
+
+Where a new function runs: a region's code from the console's region list. Leave it out to use your workspace's
+default region.
+
+The region is only used when the function is **made**. Changing it later has no effect. To move a function, delete
+it and deploy it again.
+
+### `trigger`
+
+What runs the function. Give exactly one of these.
+
+**A public address.** Anyone with the address can call it:
+
+```yaml
+trigger:
+  http: { public: true }
+```
+
+**A private address.** Callers must send an API key in the `X-Api-Key` header. Make keys in the console: open the
+function, then **API keys**.
+
+```yaml
+trigger:
+  http: { apiKey: true }
+```
+
+Both give the function an address like `https://fn.maizehost.com/<id>`. Any path and query after it reach your
+function: `https://fn.maizehost.com/<id>/orders?status=paid`.
+
+**A schedule.** The function runs on a timer and has no address. Give one of:
+
+```yaml
+trigger:
+  schedule: { every: 5, unit: minutes }            # minutes, hours or days
+```
+
+```yaml
+trigger:
+  schedule: { daily: "09:00", timezone: Africa/Lagos }   # timezone defaults to UTC
+```
+
+```yaml
+trigger:
+  schedule: { cron: "0 9 * * MON-FRI" }            # 5 fields, in UTC
+```
+
+- `every` runs at most once a minute and at least once a year.
+- `daily` takes `HH:MM` (24-hour) and a time zone name like `Africa/Lagos` or `Europe/London`. The time is turned
+  into UTC on the day you deploy. In a zone whose clocks change, the run stays at that UTC time all year, so it moves
+  by an hour against local clocks when they change.
+- `cron` is standard 5-field cron in UTC: minute, hour, day of month, month, day of week. Names (`MON`, `JAN`),
+  ranges (`1-5`), lists (`1,3,5`) and steps (`*/15`) work, but not steps in the day of week. Set either the day of
+  month or the day of week to `*`, not both to something else.
+
+If you leave `trigger` out, a new function is an HTTP function with a **private** address.
+
+You can change a schedule at any time. You **can't** change a function from HTTP to schedule (or back), or from
+public to private (or back), once it's made. To do that, delete the function and deploy it again.
+
+### `env`
+
+The function's settings (environment variables), as names and values:
+
+```yaml
+env:
+  NODE_ENV: production
+  PAYMENTS_URL: https://pay.example.com
+  RETRIES: "3"
+```
+
+- When `env` is in the file, it **replaces** all the function's settings: a name you take out of the file is removed
+  from the function.
+- Leave `env` out to keep the settings the function has (for example ones you set in the console).
+- A function can have up to 50 settings unless your workspace's limit says otherwise.
+- Values are text. Quote numbers and `true`/`false` if you want them kept exactly as written.
+
+Every change to `env` makes a new version.
+
+**Don't put passwords or keys in `maizehost.yaml`**: it's in your repository. Until secrets arrive (see below), set
+sensitive values in the console instead and leave `env` out of the file.
+
+### `include` and `exclude`
+
+Which files from the folder go into the code zip. Both are lists of patterns, relative to the folder that holds
+`maizehost.yaml`:
+
+- `*` matches within one folder level: `*.js`
+- `**` matches any number of folders: `dist/**`
+- A plain folder or file name: `package.json`. A folder name takes everything in it.
+
+Patterns start at the folder that holds `maizehost.yaml`, so `*.zip` only matches zips in that folder, not in the
+folders below it. To match at any depth, start with `**/`: `**/*.zip`.
+
+Without `include`, everything in the folder goes in. `exclude` takes files out of what `include` picked.
+
+Always left out: `.git/`, `.maizehost/` and the config file itself.
+
+```yaml
+include: [dist/**, package.json, node_modules/**]
+exclude: ["**/*.test.js", "*.zip", .env*]
+```
+
+Quote patterns that start with `*`. In YAML, a value starting with `*` means something else.
+
+Run `maizehost deploy --dry-run` to see how many files go in and how big the zip is, without deploying. It writes the
+zip to `.maizehost/build.zip` so you can look inside.
+
+The same files always give the same zip, so you can compare builds.
+
+## Coming later
+
+- **`secrets`** (values you set once with `maizehost secrets set`, never in the file) isn't available yet. A
+  `secrets:` key is refused with "Secrets aren't available yet. Use env for now."
+
+## More than one function
+
+Use one folder and one `maizehost.yaml` per function, and deploy each from its folder:
+
+```
+functions/
+  orders-webhook/
+    maizehost.yaml
+    index.js
+  nightly-report/
+    maizehost.yaml
+    main.py
+```
+
+```sh
+(cd functions/orders-webhook && maizehost deploy)
+(cd functions/nightly-report && maizehost deploy)
+```
+
+Or keep several config files in one folder and pick one with `-f`:
+
+```sh
+maizehost deploy -f maizehost.staging.yaml
+```

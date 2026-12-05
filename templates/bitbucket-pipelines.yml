@@ -1,0 +1,30 @@
+# Deploy a MaizeHost function from Bitbucket Pipelines.
+#
+# Save this file as bitbucket-pipelines.yml in your repository (or add the step to yours).
+#
+# Setup, once:
+#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#      functions:deploy scope. Copy it: it's shown only once.
+#   2. In Bitbucket, go to Repository settings → Pipelines → Repository variables.
+#      Name: MAIZEHOST_TOKEN. Value: the token. Tick "Secured".
+#      (Or add it to the Production environment's variables, under Repository settings → Deployments.)
+#   3. Commit a maizehost.yaml (run `maizehost init` to write one).
+#
+# Every push to main then deploys the function as a new version. A commit that is already live
+# makes no new version, so re-running is safe.
+
+# Any image with sh, curl and git works. Pick one that can also build your code.
+image: node:20
+
+pipelines:
+  branches:
+    main:
+      - step:
+          name: Deploy to MaizeHost
+          deployment: production
+          script:
+            # Build your code first, if it needs it, e.g.: npm ci && npm run build
+            - curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
+            - export PATH="$HOME/.local/bin:$PATH"
+            # MAIZEHOST_TOKEN comes from the secured variable; the CLI reads it from the environment.
+            - maizehost deploy

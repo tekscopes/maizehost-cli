@@ -1,0 +1,135 @@
+# Quick start: your first function in five minutes
+
+You'll make an access token, install the `maizehost` CLI, write a tiny function and deploy it. Then you'll call it.
+
+## 1. Make an access token
+
+1. Sign in to the MaizeHost console and open the workspace you want to deploy to.
+2. Go to **Settings → Access tokens** and click **Create token**.
+3. Give it a name (e.g. "My laptop") and pick the scopes. For this guide, tick all four:
+
+   | Scope | Lets the token |
+   |---|---|
+   | `functions:read` | list functions, read their details, versions and deploys |
+   | `functions:deploy` | upload code, deploy, roll back, change settings, delete |
+   | `functions:invoke` | run a function |
+   | `functions:logs` | read a function's logs |
+
+4. Copy the token. It starts with `mzh_` and is shown **only once**.
+
+A token works in the workspace it was made in, and acts as you. Treat it like a password.
+
+## 2. Install the CLI
+
+On macOS or Linux:
+
+```sh
+curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
+```
+
+The script picks the right build for your machine, checks its checksum and installs `maizehost` to
+`/usr/local/bin` (or `~/.local/bin` if it can't write there). On Windows, download the `.zip` for your machine from
+[the releases page](https://github.com/tekscopes/maizehost-cli/releases) and put `maizehost.exe` on your `PATH`.
+
+Check it works:
+
+```sh
+maizehost version
+```
+
+## 3. Sign in
+
+```sh
+maizehost login --token mzh_your_token_here
+```
+
+The CLI checks the token and keeps it in your user config folder, readable only by you. (In CI, don't log in:
+set `MAIZEHOST_TOKEN` instead. See [CI](ci.md).)
+
+## 4. Write a function
+
+```sh
+mkdir hello && cd hello
+maizehost init --runtime nodejs20 --name hello
+```
+
+`init` writes a `maizehost.yaml` with comments, and, because the folder is empty, a small hello handler. Open
+`maizehost.yaml`. It looks like this:
+
+```yaml
+function: hello
+runtime: nodejs20
+handler: index.handler
+size: small
+timeout: 30
+trigger:
+  http: { public: true }
+```
+
+And the handler, `index.js`, looks like this:
+
+```js
+exports.handler = async (event) => {
+  return {
+    statusCode: 200,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "Hello from MaizeHost!" }),
+  };
+};
+```
+
+Prefer Python? Use `maizehost init --runtime python3.12 --name hello`.
+
+## 5. Deploy
+
+```sh
+maizehost deploy
+```
+
+```
+Packing 2 files (1.2 KB)
+✓ hello version 1 is live · https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+```
+
+The first deploy makes the function. Each deploy after that makes a new version and makes it live.
+
+## 6. Call it
+
+```sh
+curl https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+```
+
+```json
+{"message":"Hello from MaizeHost!"}
+```
+
+Any path and query after the address reach your function too, e.g. `…/0f8d4b3e-…/orders?status=paid`.
+
+**A private function?** If you set `trigger: { http: { apiKey: true } }`, callers need an API key. Make one in the
+console (open the function → **API keys**) and send it in the `X-Api-Key` header:
+
+```sh
+curl -H "X-Api-Key: mzk_..." https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+```
+
+## 7. Look around
+
+```sh
+maizehost invoke hello --data '{"name": "Ada"}'   # run it with a payload
+maizehost logs hello --since 15m                  # its recent logs
+maizehost logs hello -f                           # follow them as they come (Ctrl-C to stop)
+maizehost versions hello                          # its versions
+maizehost functions list                          # all your functions
+```
+
+Change `index.js`, commit, and run `maizehost deploy` again: you'll get version 2. Made a mistake?
+`maizehost rollback hello 1` puts version 1 back.
+
+## Next
+
+- [maizehost.yaml reference](maizehost-yaml.md): every setting
+- [CLI reference](cli.md): every command
+- [Deploy from CI](ci.md): GitHub Actions, GitLab, Bitbucket, Azure Pipelines
+- [Versions and rollback](versions.md)
+- [Limits](limits.md)
+- [The API](api.md), if you'd rather call it yourself
