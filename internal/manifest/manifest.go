@@ -1,5 +1,6 @@
 // Package manifest reads and checks maizehost.yaml, the file in a customer's repo that describes one function: its
-// name, runtime, handler, size, timeout, trigger, settings (env) and which files make up its code.
+// name, runtime, handler, size, timeout, trigger, settings (env) and which files make up its code; and the APIs
+// (apis:) that put functions behind one address. A file may describe only APIs.
 //
 // Every problem names the key and its line ("maizehost.yaml line 4: timeout must be a number of seconds"), and keys
 // we don't know are refused, so a typo never deploys silently with a default.
@@ -40,6 +41,9 @@ type Manifest struct {
 	Env     map[string]string
 	Include []string
 	Exclude []string
+
+	// APIs are the file's apis:, in file order; nil when it has none.
+	APIs []API
 }
 
 // Trigger is how the function is started. Kind is "" when the file has no trigger (the API's default: http).
@@ -91,7 +95,7 @@ var (
 )
 
 // The keys a maizehost.yaml can have, in the order the docs list them.
-var topKeys = []string{"function", "runtime", "handler", "size", "memory", "timeout", "region", "trigger", "env", "include", "exclude"}
+var topKeys = []string{"function", "runtime", "handler", "size", "memory", "timeout", "region", "trigger", "env", "include", "exclude", "apis"}
 
 // Load reads and checks the file at file.
 func Load(file string) (*Manifest, error) {
@@ -131,7 +135,7 @@ func Parse(name string, data []byte) (*Manifest, error) {
 		return nil, Problems{p.syntaxProblem(err)}
 	}
 	if doc.Kind == 0 || len(doc.Content) == 0 || isNull(doc.Content[0]) {
-		return nil, Problems{{File: name, Message: "is empty. It needs at least function: <name>."}}
+		return nil, Problems{{File: name, Message: "is empty. It needs at least function: <name> (or apis:)."}}
 	}
 	root := resolve(doc.Content[0])
 	if root.Kind != yaml.MappingNode {
@@ -183,8 +187,14 @@ func (p *parser) pairs(n *yaml.Node, where string, each func(key string, k, v *y
 }
 
 func (p *parser) top(root *yaml.Node, m *Manifest) {
-	var sizeLine, memoryLine int
+	var sizeLine, memoryLine, apisLine int
+	var apisFine bool
+	functionKeys := map[string]int{} // the keys that describe the function, and their lines: they need function
 	p.pairs(root, "", func(key string, k, v *yaml.Node) {
+		switch key {
+		case "runtime", "handler", "size", "memory", "timeout", "region", "trigger", "env", "include", "exclude":
+			functionKeys[key] = k.Line
+		}
 		switch key {
 		case "function":
 			if s, ok := p.text(k, v, "function must be a name, e.g. orders-webhook"); ok {
@@ -216,6 +226,11 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 			m.Include = p.patterns(v, "include")
 		case "exclude":
 			m.Exclude = p.patterns(v, "exclude")
+		case "apis":
+			apisLine = k.Line
+			before := len(p.problems)
+			m.APIs = p.apis(v)
+			apisFine = len(p.problems) == before
 		case "secrets":
 			p.add(k.Line, "Secrets aren't available yet. Use env for now.")
 		default:
@@ -225,9 +240,20 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 	if sizeLine > 0 && memoryLine > 0 {
 		p.add(max(sizeLine, memoryLine), "give size or memory, not both")
 	}
-	if m.Function == "" && !p.hasProblemAbout("function") {
-		p.add(0, "function is required: the function's name, e.g. function: orders-webhook")
+	switch {
+	case m.Function != "" || p.hasProblemAbout("function"):
+	case apisLine == 0:
+		p.add(0, "function is required: the function's name, e.g. function: orders-webhook (or describe only APIs with apis:)")
+	default:
+		// A file of APIs only: nothing about a function, and every route names its function.
+		for key, line := range functionKeys {
+			p.add(line, "%s describes a function, but the file has no function: add function: <name>, or take %s out", key, key)
+		}
+		if len(m.APIs) == 0 && apisFine {
+			p.add(apisLine, "apis lists no APIs and the file has no function: there's nothing to deploy")
+		}
 	}
+	p.routeFunctions(m)
 }
 
 func (p *parser) hasProblemAbout(key string) bool {

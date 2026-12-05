@@ -172,20 +172,21 @@ func TestDeployRefusesZipOverUploadLimit(t *testing.T) {
 	}
 }
 
-func TestDeployJSONOutputIsExactlyTheFiveKeys(t *testing.T) {
+// The Action reads the five function keys: they stay exactly as they were, with apis after them.
+func TestDeployJSONOutputKeepsTheFiveKeys(t *testing.T) {
 	h := newHarness(t)
 	h.write("maizehost.yaml", ordersYAML)
 	h.write("index.js", "x")
 	h.handle("POST", "/v1/functions/orders/deploy", 201, deployed)
 	h.wantExit(h.run("deploy", "--json"), exitOK)
-	want := `{"function":"orders","version":7,"url":"https://fn.maizehost.com/f-1","deployId":"d-1","unchanged":false}` + "\n"
+	want := `{"function":"orders","version":7,"url":"https://fn.maizehost.com/f-1","deployId":"d-1","unchanged":false,"apis":[]}` + "\n"
 	if h.stdout.String() != want {
 		t.Fatalf("stdout %q", h.stdout.String())
 	}
 	// A scheduled function has no address: url is null, still there.
 	h.handle("POST", "/v1/functions/orders/deploy", 200, `{"deployId":null,"function":"orders","version":3,"status":"LIVE","url":null,"unchanged":true}`)
 	h.wantExit(h.run("--json", "deploy"), exitOK)
-	if h.stdout.String() != `{"function":"orders","version":3,"url":null,"deployId":null,"unchanged":true}`+"\n" {
+	if h.stdout.String() != `{"function":"orders","version":3,"url":null,"deployId":null,"unchanged":true,"apis":[]}`+"\n" {
 		t.Fatalf("stdout %q", h.stdout.String())
 	}
 }

@@ -128,6 +128,21 @@ var errHelp = errors.New("help")
 func (a *app) fail(err error) int {
 	exit, code, deployID := exitFailed, "failed", ""
 	var messages []string
+	// An API that deploy couldn't apply: its message is named after it, and --json says which were applied.
+	var applyErr *applyError
+	prefix, extra := "", map[string]any{}
+	if errors.As(err, &applyErr) {
+		prefix = "API " + applyErr.slug + ": "
+		applied := applyErr.applied
+		if applied == nil {
+			applied = []string{}
+		}
+		extra["api"], extra["applied"] = applyErr.slug, applied
+		if applyErr.deployed != nil {
+			extra["deployed"] = applyErr.deployed
+		}
+		err = applyErr.err
+	}
 	var apiErr *api.Error
 	var netErr *api.NetworkError
 	var problems manifest.Problems
@@ -151,12 +166,15 @@ func (a *app) fail(err error) int {
 		messages = []string{err.Error()}
 	}
 	for i := range messages {
-		messages[i] = a.scrub(messages[i])
+		messages[i] = a.scrub(prefix + messages[i])
 	}
 	if a.g.json {
 		body := map[string]any{"code": code, "message": strings.Join(messages, "\n")}
 		if deployID != "" {
 			body["deployId"] = deployID
+		}
+		for k, v := range extra {
+			body[k] = v
 		}
 		writeJSON(a.stdout, map[string]any{"error": body})
 		return exit
@@ -166,6 +184,13 @@ func (a *app) fail(err error) int {
 	}
 	if deployID != "" {
 		fmt.Fprintln(a.stderr, a.paint(a.colorErr, dim, "  deploy "+deployID+" (the live version didn't change)"))
+	}
+	if applyErr != nil {
+		note := "  No API was applied."
+		if len(applyErr.applied) > 0 {
+			note = "  Applied before it: " + strings.Join(applyErr.applied, ", ") + "."
+		}
+		fmt.Fprintln(a.stderr, a.paint(a.colorErr, dim, note+" The APIs after it weren't tried."))
 	}
 	return exit
 }
@@ -392,13 +417,14 @@ func init() {
 		{"login", "Store an access token", loginUsage, (*app).cmdLogin},
 		{"logout", "Forget the stored token", "maizehost logout", (*app).cmdLogout},
 		{"init", "Write a maizehost.yaml", initUsage, (*app).cmdInit},
-		{"deploy", "Pack, upload and deploy the function in maizehost.yaml", deployUsage, (*app).cmdDeploy},
+		{"deploy", "Deploy the function and APIs in maizehost.yaml", deployUsage, (*app).cmdDeploy},
 		{"functions", "List functions, or show one", functionsUsage, (*app).cmdFunctions},
 		{"versions", "List a function's kept versions", "maizehost versions <name>", (*app).cmdVersions},
 		{"rollback", "Make a kept version live again", rollbackUsage, (*app).cmdRollback},
 		{"invoke", "Run a function once", invokeUsage, (*app).cmdInvoke},
 		{"logs", "Read a function's logs", logsUsage, (*app).cmdLogs},
 		{"delete", "Delete a function", deleteUsage, (*app).cmdDelete},
+		{"apis", "List, show and delete APIs; their keys and usage", apisUsage, (*app).cmdAPIs},
 		{"version", "Print the CLI's version", "maizehost version", (*app).cmdVersion},
 	}
 }

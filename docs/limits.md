@@ -60,6 +60,20 @@ At `https://fn.maizehost.com/<id>`:
 | Requests from one client address | 50 a second (bursts up to 100) | `429` "Too many requests. Try again shortly." |
 | API keys per function | 20 | |
 
+## APIs
+
+At `https://<slug>.fn.maizehost.com` (see [APIs](apis.md)):
+
+| Limit | Standard |
+|---|---|
+| APIs per workspace | 20 |
+| Routes per API | 100 |
+| Keys per API | 50 |
+| Calls a second, when the API sets no rate limit | 50 (`429` "Too many requests. Try again shortly.") |
+| Highest rate limit an API, route or key can set | 1000 calls a second |
+| Slug | 3 to 40 lowercase letters, digits and `-` |
+| Path | 200 characters |
+
 ## Access tokens and the API
 
 | Limit | Value |

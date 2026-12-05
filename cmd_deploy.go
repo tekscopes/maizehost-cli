@@ -15,18 +15,21 @@ import (
 	"github.com/tekscopes/maizehost-cli/internal/pack"
 )
 
-const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--dry-run]
+const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--only function|apis] [--dry-run]
 
 Reads and checks maizehost.yaml, packs the included files into a zip (the same files always give the same zip),
-uploads it, deploys it and prints the live version and address.
+uploads it, deploys it and prints the live version and address. Then makes each API under apis: match the file,
+in the file's order, stopping at the first one that's refused.
 
   -f, --file FILE    the yaml to read (default maizehost.yaml); its folder is what gets packed
   -m, --message TEXT what this deploy is (default: the last commit's subject, in a git repo)
   --commit ID        the commit it's built from (default: git rev-parse HEAD, when there are no uncommitted
                      changes). Deploying the live version's commit with the same settings makes no new version.
-  --dry-run          only check the yaml and build the zip, at .maizehost/build.zip
+  --only WHAT        function: only the function; apis: only the APIs
+  --dry-run          only check the yaml, build the zip (at .maizehost/build.zip) and print what the APIs would be
 
-With --json, prints {"function","version","url","deployId","unchanged"}.`
+With --json, prints {"function","version","url","deployId","unchanged","apis"}; apis is a list of
+{"slug","url","created","changes"}. For a file with only apis:, the function's keys are null.`
 
 const (
 	maxMessage = 200
@@ -80,8 +83,19 @@ type deployAnswer struct {
 	Unchanged bool    `json:"unchanged"`
 }
 
-// deployOutput is what deploy --json prints; the GitHub Action reads it. Keep these five keys.
+// deployOutput is what deploy --json prints; the GitHub Action reads it. Keep the five function keys as they are
+// (null when no function was deployed); apis is always a list.
 type deployOutput struct {
+	Function  *string     `json:"function"`
+	Version   *int        `json:"version"`
+	URL       *string     `json:"url"`
+	DeployID  *string     `json:"deployId"`
+	Unchanged *bool       `json:"unchanged"`
+	APIs      []apiOutput `json:"apis"`
+}
+
+// functionOutput is the function's part of deployOutput.
+type functionOutput struct {
 	Function  string  `json:"function"`
 	Version   *int    `json:"version"`
 	URL       *string `json:"url"`
@@ -98,13 +112,14 @@ type uploadLink struct {
 
 func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	fs := a.flags("deploy")
-	var file, message, commit string
+	var file, message, commit, only string
 	var dryRun bool
 	fs.StringVar(&file, "f", manifest.DefaultFile, "")
 	fs.StringVar(&file, "file", manifest.DefaultFile, "")
 	fs.StringVar(&message, "m", "", "")
 	fs.StringVar(&message, "message", "", "")
 	fs.StringVar(&commit, "commit", "", "")
+	fs.StringVar(&only, "only", "", "")
 	fs.BoolVar(&dryRun, "dry-run", false, "")
 	pos, err := a.parse(fs, args)
 	if err != nil {
@@ -120,6 +135,12 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	if utf8.RuneCountInString(commit) > maxCommit {
 		return usageErr("--commit can be at most %d characters.", maxCommit)
 	}
+	only = strings.ToLower(strings.TrimSpace(only))
+	switch only {
+	case "", "function", "apis":
+	default:
+		return usageErr("--only is function or apis (got %q).", only)
+	}
 
 	wd, err := a.workDir()
 	if err != nil {
@@ -132,6 +153,19 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	name := filepath.Base(m.File)
+	if only == "function" && m.Function == "" {
+		return configErr("%s has no function to deploy, only apis:. Leave out --only function.", name)
+	}
+	if only == "apis" && len(m.APIs) == 0 {
+		return configErr("%s has no apis: to apply. Leave out --only apis.", name)
+	}
+	doFunction := m.Function != "" && only != "apis"
+	apis := m.APIs
+	if only == "function" {
+		apis = nil
+	}
+
 	var client *api.Client
 	if !dryRun {
 		if client, err = a.client(); err != nil {
@@ -139,18 +173,66 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 		}
 	}
 
-	// Pack.
+	var built *build
+	if doFunction {
+		if built, err = a.pack(ctx, m, message, commit); err != nil {
+			return err
+		}
+	}
+	if dryRun {
+		return a.dryRun(m, built, apis)
+	}
+
+	out := deployOutput{APIs: []apiOutput{}}
+	var fn *functionOutput
+	if built != nil {
+		if fn, err = a.deployFunction(ctx, client, m, built); err != nil {
+			return err
+		}
+		out.Function, out.Version, out.URL, out.DeployID, out.Unchanged = &fn.Function, fn.Version, fn.URL, fn.DeployID, &fn.Unchanged
+		if !a.g.json {
+			a.printFunction(fn)
+		}
+	}
+
+	var applied []string
+	for _, spec := range apis {
+		a.progress("Applying API %s…", spec.Slug)
+		res, err := a.applyAPI(ctx, client, spec)
+		if err != nil {
+			return &applyError{slug: spec.Slug, applied: applied, deployed: fn, err: err}
+		}
+		applied = append(applied, spec.Slug)
+		out.APIs = append(out.APIs, res)
+		if !a.g.json {
+			a.printAPI(res)
+		}
+	}
+	if a.g.json {
+		writeJSON(a.stdout, out)
+	}
+	return nil
+}
+
+// build is the function's packed code and its deploy settings.
+type build struct {
+	files []pack.File
+	zip   []byte
+	body  deployBody
+}
+
+func (a *app) pack(ctx context.Context, m *manifest.Manifest, message, commit string) (*build, error) {
 	self, _ := filepath.Rel(m.Dir, m.File)
 	files, err := pack.Collect(m.Dir, m.Include, m.Exclude, []string{filepath.ToSlash(self)})
 	if err != nil {
-		return failedErr("failed", "%s", err.Error())
+		return nil, failedErr("failed", "%s", err.Error())
 	}
 	if len(files) == 0 {
-		return configErr("No files to deploy in %s: check include and exclude in %s.", m.Dir, filepath.Base(m.File))
+		return nil, configErr("No files to deploy in %s: check include and exclude in %s.", m.Dir, filepath.Base(m.File))
 	}
 	zip, err := pack.ZipBytes(files)
 	if err != nil {
-		return failedErr("failed", "Couldn't pack the files: %s", err.Error())
+		return nil, failedErr("failed", "Couldn't pack the files: %s", err.Error())
 	}
 	a.progress("Packing %d %s (%s)", len(files), plural(len(files), "file", "files"), pack.HumanSize(int64(len(zip))))
 
@@ -169,13 +251,13 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 			body.Message = truncate(subject, maxMessage)
 		}
 	}
+	return &build{files: files, zip: zip, body: body}, nil
+}
 
-	if dryRun {
-		return a.dryRun(m, files, zip, body)
-	}
-
-	name := m.Function
+func (a *app) deployFunction(ctx context.Context, client *api.Client, m *manifest.Manifest, b *build) (*functionOutput, error) {
+	name, zip, body := m.Function, b.zip, b.body
 	var raw []byte
+	var err error
 	if int64(len(zip)) <= a.multipartMax {
 		settings, _ := json.Marshal(body)
 		a.progress("Deploying %s…", name)
@@ -188,85 +270,108 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 		}
 		linkRaw, _, err = client.JSON(ctx, http.MethodPost, api.Path("functions", name, "uploads"), req)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		var link uploadLink
 		if json.Unmarshal(linkRaw, &link) != nil || link.UploadID == "" || link.UploadURL == "" {
-			return failedErr("internal", "The API didn't give an upload link. Try again in a moment.")
+			return nil, failedErr("internal", "The API didn't give an upload link. Try again in a moment.")
 		}
 		if link.MaxBytes > 0 && int64(len(zip)) > link.MaxBytes {
-			return failedErr("too_large", "The zip is %s; a function's code can be at most %s. Leave out what it doesn't need with exclude in %s.",
+			return nil, failedErr("too_large", "The zip is %s; a function's code can be at most %s. Leave out what it doesn't need with exclude in %s.",
 				pack.HumanSize(int64(len(zip))), pack.HumanSize(link.MaxBytes), filepath.Base(m.File))
 		}
 		a.progress("Uploading %s…", pack.HumanSize(int64(len(zip))))
 		if err := client.Upload(ctx, link.UploadURL, zip); err != nil {
-			return err
+			return nil, err
 		}
 		body.UploadID = link.UploadID
 		a.progress("Deploying %s…", name)
 		raw, _, err = client.JSON(ctx, http.MethodPost, api.Path("functions", name, "deploy"), body)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var ans deployAnswer
 	if json.Unmarshal(raw, &ans) != nil {
-		return failedErr("internal", "The API's answer couldn't be read. Check the deploy with maizehost versions %s.", name)
+		return nil, failedErr("internal", "The API's answer couldn't be read. Check the deploy with maizehost versions %s.", name)
 	}
 	if ans.Function == "" {
 		ans.Function = name
 	}
-	if a.g.json {
-		writeJSON(a.stdout, deployOutput{Function: ans.Function, Version: ans.Version, URL: ans.URL, DeployID: ans.DeployID, Unchanged: ans.Unchanged})
-		return nil
-	}
+	return &functionOutput{Function: ans.Function, Version: ans.Version, URL: ans.URL, DeployID: ans.DeployID, Unchanged: ans.Unchanged}, nil
+}
+
+func (a *app) printFunction(fn *functionOutput) {
 	switch {
-	case ans.Unchanged && ans.Version != nil:
-		a.ok("unchanged (version %d is live)", *ans.Version)
-	case ans.Unchanged:
+	case fn.Unchanged && fn.Version != nil:
+		a.ok("unchanged (version %d is live)", *fn.Version)
+	case fn.Unchanged:
 		a.ok("unchanged")
 	default:
-		line := ans.Function
-		if ans.Version != nil {
-			line += fmt.Sprintf(" version %d", *ans.Version)
+		line := fn.Function
+		if fn.Version != nil {
+			line += fmt.Sprintf(" version %d", *fn.Version)
 		}
 		line += " is live"
-		if ans.URL != nil && *ans.URL != "" {
-			line += " · " + *ans.URL
+		if fn.URL != nil && *fn.URL != "" {
+			line += " · " + *fn.URL
 		}
 		a.ok("%s", line)
 	}
-	return nil
 }
 
-func (a *app) dryRun(m *manifest.Manifest, files []pack.File, zip []byte, body deployBody) error {
-	out := filepath.Join(m.Dir, ".maizehost", "build.zip")
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return failedErr("failed", "Couldn't make %s.", filepath.Dir(out))
-	}
-	if err := os.WriteFile(out, zip, 0o644); err != nil {
-		return failedErr("failed", "Couldn't write %s.", out)
+func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API) error {
+	var out string
+	if b != nil {
+		out = filepath.Join(m.Dir, ".maizehost", "build.zip")
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return failedErr("failed", "Couldn't make %s.", filepath.Dir(out))
+		}
+		if err := os.WriteFile(out, b.zip, 0o644); err != nil {
+			return failedErr("failed", "Couldn't write %s.", out)
+		}
 	}
 	if a.g.json {
-		paths := make([]string, len(files))
-		for i, f := range files {
-			paths[i] = f.Path
+		plan := []map[string]any{}
+		for _, spec := range apis {
+			plan = append(plan, map[string]any{"slug": spec.Slug, "body": apiBody(spec)})
 		}
-		writeJSON(a.stdout, map[string]any{
-			"dryRun": true, "function": m.Function, "files": paths, "bytes": len(zip), "zip": out, "settings": body,
-		})
+		res := map[string]any{"dryRun": true, "function": nil, "files": []string{}, "bytes": 0, "zip": nil, "settings": nil, "apis": plan}
+		if b != nil {
+			paths := make([]string, len(b.files))
+			for i, f := range b.files {
+				paths[i] = f.Path
+			}
+			res["function"], res["files"], res["bytes"], res["zip"], res["settings"] = m.Function, paths, len(b.zip), out, b.body
+		}
+		writeJSON(a.stdout, res)
 		return nil
 	}
-	const shown = 200
-	for i, f := range files {
-		if i == shown {
-			fmt.Fprintf(a.stdout, "  …and %d more\n", len(files)-shown)
-			break
+	if b != nil {
+		const shown = 200
+		for i, f := range b.files {
+			if i == shown {
+				fmt.Fprintf(a.stdout, "  …and %d more\n", len(b.files)-shown)
+				break
+			}
+			fmt.Fprintln(a.stdout, "  "+f.Path)
 		}
-		fmt.Fprintln(a.stdout, "  "+f.Path)
 	}
-	a.ok("%s is fine. Built %s (%d %s, %s). Nothing was deployed.", filepath.Base(m.File), relTo(m.Dir, out),
-		len(files), plural(len(files), "file", "files"), pack.HumanSize(int64(len(zip))))
+	for _, spec := range apis {
+		a.printPlan(spec)
+	}
+	file := filepath.Base(m.File)
+	checked := fmt.Sprintf("%d %s", len(apis), plural(len(apis), "API", "APIs"))
+	switch {
+	case b != nil && len(apis) == 0:
+		a.ok("%s is fine. Built %s (%d %s, %s). Nothing was deployed.", file, relTo(m.Dir, out),
+			len(b.files), plural(len(b.files), "file", "files"), pack.HumanSize(int64(len(b.zip))))
+	case b != nil:
+		a.ok("%s is fine. Built %s (%d %s, %s) and checked %s. Nothing was deployed.", file, relTo(m.Dir, out),
+			len(b.files), plural(len(b.files), "file", "files"), pack.HumanSize(int64(len(b.zip))), checked)
+	default:
+		a.ok("%s is fine: checked %s. Nothing was applied.", file, checked)
+	}
 	return nil
 }
 

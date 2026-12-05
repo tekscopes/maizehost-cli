@@ -45,6 +45,11 @@ outputs:
   unchanged:
     description: "true when this commit was already live and nothing else changed (no new version), else false."
     value: ${{ steps.deploy.outputs.unchanged }}
+  apis:
+    description: >-
+      The APIs under apis: in the config, as a JSON list of { slug, url, created, changes } ([] when there are none).
+      Read it with fromJSON.
+    value: ${{ steps.deploy.outputs.apis }}
 
 runs:
   using: composite
@@ -123,6 +128,8 @@ runs:
             print("")
         elif isinstance(value, bool):
             print("true" if value else "false")
+        elif isinstance(value, (list, dict)):
+            print(json.dumps(value, separators=(",", ":")))
         else:
             print(value)
         ' "$1" 2>/dev/null
@@ -160,16 +167,22 @@ runs:
         deploy_id="$(read_json deployId)"
         unchanged="$(read_json unchanged)"
         function_name="$(read_json function)"
+        apis="$(read_json apis)"
         [ -n "${unchanged}" ] || unchanged=false
+        [ -n "${apis}" ] || apis="[]"
 
         {
           echo "version=${version}"
           echo "url=${url}"
           echo "deploy-id=${deploy_id}"
           echo "unchanged=${unchanged}"
+          echo "apis=${apis}"
         } >> "${GITHUB_OUTPUT}"
 
-        if [ "${unchanged}" = "true" ]; then
+        if [ -z "${function_name}" ]; then
+          # A config with only apis (no function): the function outputs are empty, the apis output lists them.
+          line="APIs applied from ${INPUT_CONFIG}"
+        elif [ "${unchanged}" = "true" ]; then
           line="${function_name}: unchanged, version ${version} is live"
         else
           line="${function_name}: version ${version} is live"

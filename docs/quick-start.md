@@ -129,6 +129,7 @@ Change `index.js`, commit, and run `maizehost deploy` again: you'll get version 
 
 - [maizehost.yaml reference](maizehost-yaml.md): every setting
 - [CLI reference](cli.md): every command
+- [APIs](apis.md): put several functions behind one address, with routes, keys and sign-in tokens
 - [Deploy from CI](ci.md): GitHub Actions, GitLab, Bitbucket, Azure Pipelines
 - [Versions and rollback](versions.md)
 - [Limits](limits.md)

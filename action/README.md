@@ -55,6 +55,10 @@ That's it. On every push to `main`, the function in `maizehost.yaml` gets a new 
 | `url` | `https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07` | The function's address. Empty for a scheduled function. |
 | `deploy-id` | `3c1e…` | The deploy's id. Look it up with `GET /v1/deploys/{deployId}`. |
 | `unchanged` | `false` | `true` when this commit was already live and nothing else changed, so no new version was made. |
+| `apis` | `[{"slug":"shop","url":"https://shop.fn.maizehost.com","created":false,"changes":{…}}]` | The [APIs](../docs/apis.md) in the config, as JSON (`[]` when there are none). Read it with `fromJSON`. |
+
+If the config has only `apis:` and no function, `version`, `url` and `deploy-id` are empty and `unchanged` is
+`false`.
 
 Note the two different "versions": the `version` **input** is the CLI's version; the `version` **output** is your
 function's version number.
@@ -77,6 +81,23 @@ function's version number.
         run: |
           echo "Version ${{ steps.maizehost.outputs.version }} is live (unchanged: ${{ steps.maizehost.outputs.unchanged }})"
 ```
+
+### APIs
+
+If `maizehost.yaml` has an [`apis:`](../docs/apis.md) block, the Action deploys the function and then applies each
+API, with the same token. Use an API's address in a later step:
+
+```yaml
+      - uses: tekscopes/maizehost-cli/action@v1
+        id: maizehost
+        with:
+          token: ${{ secrets.MAIZEHOST_TOKEN }}
+
+      - name: Check the API answers
+        run: curl -fsS "${{ fromJSON(steps.maizehost.outputs.apis)[0].url }}/health"
+```
+
+If an API is refused, the step fails with "API shop: …". The function, deployed first, stays deployed.
 
 ### Several functions in one repository
 
@@ -116,8 +137,9 @@ Give each function its own folder and `maizehost.yaml`, and deploy each one in i
 ## How it works
 
 1. Installs the CLI with the install script (`MAIZEHOST_VERSION` set from the `version` input).
-2. Runs `maizehost deploy --json -f <config>` in `working-directory`. The token goes to the CLI in the
-   `MAIZEHOST_TOKEN` environment variable only. It is never on the command line, and it's masked in the log.
+2. Runs `maizehost deploy --json -f <config>` in `working-directory`: the function, then the config's APIs. The
+   token goes to the CLI in the `MAIZEHOST_TOKEN` environment variable only. It is never on the command line, and
+   it's masked in the log.
 3. Reads the CLI's JSON answer and sets the outputs.
 
 The CLI uses the checked-out commit (`git rev-parse HEAD`) as the version's commit. If that commit is already live

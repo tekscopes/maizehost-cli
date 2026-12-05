@@ -28,6 +28,7 @@ Templates for GitLab CI, Bitbucket Pipelines and Azure Pipelines are in [`templa
 - [Quick start](docs/quick-start.md)
 - [`maizehost.yaml` reference](docs/maizehost-yaml.md)
 - [CLI reference](docs/cli.md)
+- [APIs: one address for many functions](docs/apis.md)
 - [CI and pipelines](docs/ci.md)
 - [The API](docs/api.md) (`https://api.maizehost.com/v1`)
 - [Versions and rollback](docs/versions.md)

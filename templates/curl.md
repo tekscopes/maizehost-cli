@@ -163,6 +163,58 @@ A deploy that failed after it started also names its `deployId`. The version tha
 `curl -fsS` makes curl exit with an error on these, which fails your CI step. To see the message as well, use
 `curl -sS --fail-with-body` (curl 7.76 or newer).
 
+## Apply an API
+
+An [API](../docs/apis.md) puts routes to your functions behind one address, `https://<slug>.fn.maizehost.com`.
+`PUT` the API you want; it's made if your workspace has none by that slug, and changed to match otherwise. This
+needs the **functions:deploy** scope.
+
+```sh
+SLUG=shop
+curl -sS --fail-with-body -X PUT "$API/apis/$SLUG" \
+  -H "Authorization: Bearer $MAIZEHOST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "X-Maizehost-Client: ci" \
+  -d '{
+    "name": "Shop API",
+    "cors": { "allowOrigins": ["https://shop.example"] },
+    "routes": [
+      { "method": "GET",  "path": "/orders/{id}", "function": "orders-read",   "auth": "key" },
+      { "method": "POST", "path": "/orders",      "function": "orders-create", "auth": "none" },
+      { "method": "GET",  "path": "/health",      "function": "orders-read" }
+    ]
+  }'
+```
+
+- `routes` is the **whole** set: routes the API has that aren't in the body are removed.
+- A setting you leave out (`name`, `cors`, `ipAllow`, `ipDeny`, `jwt`, `rateLimitRps`) keeps its value; `null`
+  clears it.
+- Everything is checked first: one bad route and nothing changes (`400`, naming the route).
+
+The answer is `201 Created` when the API was made, `200 OK` otherwise:
+
+```json
+{
+  "slug": "shop",
+  "url": "https://shop.fn.maizehost.com",
+  "stagingUrl": "https://staging-shop.fn.maizehost.com",
+  "created": true,
+  "changes": { "added": 3, "updated": 0, "removed": 0, "settings": true },
+  "api": { "slug": "shop", "…": "the API as GET /apis/shop gives it" }
+}
+```
+
+Sending the same body again answers `200` with all `changes` zero and `false`, so it's safe to run on every build.
+
+To make an API key for `auth: key` routes (shown once, so store it straight away):
+
+```sh
+curl -fsS -X POST "$API/apis/$SLUG/keys" \
+  -H "Authorization: Bearer $MAIZEHOST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Mobile app", "quotaPerDay": 10000}' | jq -r .key
+```
+
 ## Check a deploy
 
 ```sh

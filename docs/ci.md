@@ -21,6 +21,10 @@ Good to know:
 - **A failed deploy changes nothing**: the live version stays live, and the step fails with the reason.
 - **Deploys from CI are marked as such** in the function's deploy history (when the platform sets `CI=true`, as all
   of these do or are told to).
+- **APIs deploy with the function.** If `maizehost.yaml` has an [`apis:`](apis.md) block, the same `maizehost deploy`
+  deploys the function and then makes each API match the file, with the same token (`functions:deploy` covers
+  both). A refused API fails the step and names the API. Use `--only function` or `--only apis` to split them into
+  separate steps.
 - **Build first.** If your code needs building (`npm ci && npm run build`, `pip install -r requirements.txt -t .`),
   do it in a step before the deploy, and point `include` at what the build produced.
 - **Tokens act as the person who made them.** If that person leaves the workspace, the token stops working. Make
@@ -53,7 +57,7 @@ jobs:
 Add the secret under **Settings → Secrets and variables → Actions → New repository secret**, named
 `MAIZEHOST_TOKEN`.
 
-The Action gives you the outputs `version`, `url`, `deploy-id` and `unchanged`, and takes the inputs `config`,
+The Action gives you the outputs `version`, `url`, `deploy-id`, `unchanged` and `apis`, and takes the inputs `config`,
 `working-directory`, `message`, `version` (the CLI's) and `api`. See [its README](../action/README.md).
 
 Without the Action, install and run the CLI yourself
@@ -190,9 +194,14 @@ staging branch.
 subject.
 
 **Use the result in a later step:** `maizehost deploy --json` prints
-`{"function", "version", "url", "deployId", "unchanged"}` as one JSON line:
+`{"function", "version", "url", "deployId", "unchanged", "apis"}` as one JSON line, where `apis` lists each API
+applied as `{"slug", "url", "created", "changes"}` (see [the CLI reference](cli.md#maizehost-deploy)):
 
 ```sh
 maizehost deploy --json > deploy.json
 curl -fsS "$(jq -r .url deploy.json)"
+curl -fsS "$(jq -r '.apis[] | select(.slug == "shop") | .url' deploy.json)/health"
 ```
+
+**An API's routes in a separate repository:** a `maizehost.yaml` with only `apis:` (every route naming its
+`function`) deploys no code. Run `maizehost deploy` from that repository's pipeline as for a function.

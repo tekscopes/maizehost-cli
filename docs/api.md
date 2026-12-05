@@ -31,8 +31,8 @@ Make tokens in the console under **Settings → Access tokens**:
 
 | Scope | Calls |
 |---|---|
-| `functions:read` | `GET /functions`, `GET /functions/{name}`, `GET /functions/{name}/versions`, `GET /deploys/{deployId}` |
-| `functions:deploy` | `POST /functions/{name}/uploads`, `POST /functions/{name}/deploy`, `POST /functions/{name}/rollback`, `PUT /functions/{name}/env`, `DELETE /functions/{name}` |
+| `functions:read` | `GET /functions`, `GET /functions/{name}`, `GET /functions/{name}/versions`, `GET /deploys/{deployId}`, `GET /apis`, `GET /apis/{slug}`, `GET /apis/{slug}/keys`, `GET /apis/{slug}/usage` |
+| `functions:deploy` | `POST /functions/{name}/uploads`, `POST /functions/{name}/deploy`, `POST /functions/{name}/rollback`, `PUT /functions/{name}/env`, `DELETE /functions/{name}`, `PUT /apis/{slug}`, `DELETE /apis/{slug}`, `POST /apis/{slug}/keys`, `DELETE /apis/{slug}/keys/{keyId}` |
 | `functions:invoke` | `POST /functions/{name}/invoke` |
 | `functions:logs` | `GET /functions/{name}/logs` |
 
@@ -251,6 +251,181 @@ It runs the live version once. If your function answers in the HTTP form (`{ "st
 
 Lines are oldest first: what your code wrote, as written, and a summary line for each run.
 
+## APIs
+
+An API puts routes to your functions behind one address, `https://<slug>.fn.maizehost.com`. See the
+[APIs guide](apis.md) for what each setting does. APIs are addressed by their **slug**.
+
+### List APIs
+
+`GET /apis`
+
+```json
+{
+  "apis": [
+    {
+      "slug": "shop",
+      "name": "Shop API",
+      "status": "ACTIVE",
+      "url": "https://shop.fn.maizehost.com",
+      "stagingUrl": "https://staging-shop.fn.maizehost.com",
+      "routes": 4,
+      "updatedAt": "2026-12-05T09:41:12Z"
+    }
+  ]
+}
+```
+
+`routes` is how many routes it has. `status` is `ACTIVE` or `DISABLED`.
+
+### Read an API
+
+`GET /apis/{slug}`
+
+```json
+{
+  "slug": "shop",
+  "name": "Shop API",
+  "status": "ACTIVE",
+  "url": "https://shop.fn.maizehost.com",
+  "stagingUrl": "https://staging-shop.fn.maizehost.com",
+  "cors": { "allowOrigins": ["https://shop.example"], "allowMethods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
+            "allowHeaders": ["Content-Type", "Authorization", "X-Api-Key"], "exposeHeaders": [],
+            "allowCredentials": false, "maxAgeSec": 600 },
+  "ipAllow": ["41.58.0.0/16"],
+  "ipDeny": [],
+  "jwt": { "issuer": "https://login.example.com/", "audiences": ["shop"], "jwksUrl": "https://login.example.com/.well-known/jwks.json" },
+  "rateLimitRps": 100,
+  "routes": [
+    { "method": "GET", "path": "/orders/{id}", "function": "orders-read", "target": "live", "stagingTarget": null,
+      "auth": "key", "scopes": [], "rateLimitRps": null, "problem": null },
+    { "method": "POST", "path": "/orders", "function": "orders-create", "target": "3", "stagingTarget": "live",
+      "auth": "jwt", "scopes": ["orders:write"], "rateLimitRps": 20, "problem": null }
+  ],
+  "updatedAt": "2026-12-05T09:41:12Z"
+}
+```
+
+- `cors` and `jwt` are `null` when they're off; `rateLimitRps` is `null` for the platform's default.
+- A route's `target` and `stagingTarget` are `live` or a version number; `stagingTarget` is `null` when staging runs
+  `target`.
+- `problem` says what's wrong with a route that can't run, e.g. its function was deleted; otherwise `null`.
+
+### Apply an API
+
+`PUT /apis/{slug}` makes the API if your workspace has none by that slug, and otherwise changes it to match the body.
+This is what `maizehost deploy` does for each API in `maizehost.yaml`.
+
+```json
+{
+  "name": "Shop API",
+  "rateLimitRps": 100,
+  "cors": { "allowOrigins": ["https://shop.example"] },
+  "routes": [
+    { "method": "GET", "path": "/orders/{id}", "function": "orders-read", "auth": "key" },
+    { "method": "POST", "path": "/orders", "function": "orders-create", "auth": "jwt", "scopes": ["orders:write"] },
+    { "method": "GET", "path": "/v2/orders/{id}", "function": "orders-read", "target": 3, "stagingTarget": "live", "rateLimitRps": 20 }
+  ]
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | text | Up to 60 characters. Default for a new API: the slug. |
+| `status` | text | `ACTIVE` or `DISABLED`. |
+| `cors` | object or `null` | `{ allowOrigins, allowMethods, allowHeaders, exposeHeaders, allowCredentials, maxAgeSec }`; `null` turns CORS off. |
+| `ipAllow`, `ipDeny` | list | Addresses or ranges, IPv4 or IPv6. |
+| `jwt` | object or `null` | `{ issuer, audiences, jwksUrl }`; `null` turns sign-in tokens off. |
+| `rateLimitRps` | number or `null` | Calls a second for the API; `null` for the platform's default. |
+| `routes` | list | The **whole** set of routes (see below). |
+
+**A field left out keeps its value; `null` clears it.** So you can send only `routes` and keep settings made in the
+console.
+
+**`routes` is the whole set.** Routes are matched by method and path: ones in both are updated, ones in the body
+only are added, and the API's routes missing from the body are removed. Leave `routes` out to keep them as they are.
+Each route:
+
+| Field | Type | Notes |
+|---|---|---|
+| `method` | text | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `ANY`. |
+| `path` | text | `/orders/{id}`; `{name+}` takes the rest of the path, last part only. Up to 200 characters. |
+| `function` | text | A function's **name** in your workspace. |
+| `target` | text or number | `live` (default) or a kept version's number. |
+| `stagingTarget` | text, number or `null` | What the staging address runs; `null` (default) runs `target`. |
+| `auth` | text | `none` (default), `key` or `jwt` (needs the API's `jwt`). |
+| `scopes` | list | For `jwt`: scopes the token must have. |
+| `rateLimitRps` | number or `null` | Calls a second for this route. |
+
+**All or nothing.** Every check runs before anything changes. If one route is wrong (an unknown function, a version
+that isn't kept, a bad path), nothing changes and the answer is `400` naming the route.
+
+The answer is `201 Created` when the API was made, `200 OK` when it was changed (or already matched):
+
+```json
+{
+  "slug": "shop",
+  "url": "https://shop.fn.maizehost.com",
+  "stagingUrl": "https://staging-shop.fn.maizehost.com",
+  "created": false,
+  "changes": { "added": 1, "updated": 1, "removed": 0, "settings": true },
+  "api": { "slug": "shop", "name": "Shop API", "…": "the same as Read an API" }
+}
+```
+
+`changes` all zero and `false` means nothing needed doing, so applying the same body again is safe.
+
+### Delete an API
+
+`DELETE /apis/{slug}` answers `204 No Content`. The API goes with its routes and keys, and its addresses stop
+answering. The functions behind it aren't touched.
+
+### API keys
+
+`GET /apis/{slug}/keys`:
+
+```json
+{
+  "keys": [
+    { "keyId": "5b0c…", "name": "Mobile app", "prefix": "mzk_8Hq2", "quotaPerDay": 10000, "rateLimitRps": null,
+      "callsToday": 412, "createdAt": "2026-12-01T08:00:00Z", "lastUsedAt": "2026-12-05T09:40:58Z", "status": "ACTIVE" }
+  ]
+}
+```
+
+`POST /apis/{slug}/keys` with `{ "name": "Mobile app", "quotaPerDay": 10000, "rateLimitRps": 20 }` (`quotaPerDay` and
+`rateLimitRps` optional) answers `201`:
+
+```json
+{ "keyId": "5b0c…", "name": "Mobile app", "key": "mzk_…", "prefix": "mzk_8Hq2", "quotaPerDay": 10000, "rateLimitRps": 20 }
+```
+
+`key` is in this answer only: we keep a hash. Callers send it in the `X-Api-Key` header.
+
+`DELETE /apis/{slug}/keys/{keyId}` revokes a key and answers `204`.
+
+### Usage
+
+`GET /apis/{slug}/usage?from=2026-12-01&to=2026-12-05&by=route`
+
+```json
+{
+  "from": "2026-12-01T00",
+  "to": "2026-12-05T23",
+  "by": "route",
+  "totals": { "calls": 11224, "errors": 3, "throttled": 27 },
+  "rows": [
+    { "method": "GET", "path": "/orders/{id}", "deleted": false, "calls": 10412, "errors": 3, "throttled": 27 },
+    { "method": "POST", "path": "/orders", "deleted": false, "calls": 812, "errors": 0, "throttled": 0 }
+  ]
+}
+```
+
+- `from`, `to`: a UTC day (`2026-12-05`) or hour (`2026-12-05T14`). Default: the last 7 days.
+- `by`: `hour` (default; rows have `hour`), `route` (rows have `method` and `path`) or `key` (rows have `keyId`,
+  `name`, `prefix` and `status`).
+- `errors` are answers with a `5xx` status; `throttled` are `429`s.
+
 ## Errors
 
 Every error has a real HTTP status and this body:
@@ -268,7 +443,7 @@ A deploy, rollback or settings change that failed after it was recorded also has
 | 401 | `unauthorized` | No token, or one that's unknown, revoked or expired. |
 | 402 | `payment_required` | The workspace is paused for an unpaid invoice, or isn't set up for billing yet. |
 | 403 | `forbidden` | The token doesn't have the scope this call needs, or the workspace is suspended. |
-| 404 | `not_found` | No function (or deploy) by that name or id in this workspace. |
+| 404 | `not_found` | No function, deploy, API or key by that name, id or slug in this workspace. |
 | 409 | `conflict` | The function is busy with another change, or the workspace is still being set up. Try again shortly. |
 | 429 | `rate_limited` | Too many requests with this token. Wait for the `Retry-After` seconds. |
 | 500 | `internal` | Something went wrong on our side. The message has a reference you can quote to us. |

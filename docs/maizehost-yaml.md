@@ -1,7 +1,8 @@
 # maizehost.yaml reference
 
-`maizehost.yaml` describes one function: its name, how it runs and which files are its code. Keep it in your
-repository, next to the code. `maizehost deploy` and the GitHub Action read it.
+`maizehost.yaml` describes one function: its name, how it runs and which files are its code. It can also describe
+[APIs](#apis) that put functions behind one address. Keep it in your repository, next to the code.
+`maizehost deploy` and the GitHub Action read it.
 
 `maizehost init` writes one with comments. A full example:
 
@@ -24,7 +25,7 @@ exclude: ["*.zip", .env*]
 
 | Key | Required | Example | What it is |
 |---|---|---|---|
-| [`function`](#function) | always | `orders-webhook` | The function's name. |
+| [`function`](#function) | unless the file has only `apis` | `orders-webhook` | The function's name. |
 | [`runtime`](#runtime) | first deploy | `nodejs20` | The language and version it runs on. |
 | [`handler`](#handler) | first deploy | `index.handler` | The code it calls on each request or run. |
 | [`size`](#size-and-memory) | no | `small` | A size from the list. Sets the memory. |
@@ -35,6 +36,7 @@ exclude: ["*.zip", .env*]
 | [`env`](#env) | no | `NODE_ENV: production` | Its settings (environment variables). |
 | [`include`](#include-and-exclude) | no | `[dist/**, package.json]` | The files that make up the code. |
 | [`exclude`](#include-and-exclude) | no | `[.env*]` | Files to leave out. |
+| [`apis`](#apis) | no | `shop: { routes: … }` | APIs: one address, with routes to functions. |
 
 "First deploy" means the key is needed to **make** the function. After that, leave a key out to keep what the
 function has, or change it to change the function.
@@ -222,6 +224,90 @@ Run `maizehost deploy --dry-run` to see how many files go in and how big the zip
 zip to `.maizehost/build.zip` so you can look inside.
 
 The same files always give the same zip, so you can compare builds.
+
+### `apis`
+
+APIs that put functions behind one address, `https://<slug>.fn.maizehost.com`. `maizehost deploy` deploys the
+function first, then makes each API match the file, in the file's order. The guide is [APIs](apis.md).
+
+```yaml
+function: orders-read
+# … the function as above …
+apis:
+  shop:                                  # the API's slug: https://shop.fn.maizehost.com (made if it doesn't exist)
+    name: Shop API                       # optional (default: the slug)
+    rateLimit: 100                       # calls a second for the whole API (optional)
+    cors: { allowOrigins: [https://shop.example], allowCredentials: false }
+    ipAllow: [41.58.0.0/16]              # optional; ipDeny likewise
+    jwt: { issuer: https://login.example.com/, audiences: [shop], jwksUrl: https://login.example.com/.well-known/jwks.json }
+    routes:                              # the whole set of the API's routes
+      "GET /orders/{id}": { auth: key }                       # function defaults to this file's function
+      "POST /orders": { function: orders-create, auth: jwt, scopes: [orders:write] }
+      "GET /health": {}                                       # open, this file's function
+      "GET /v2/orders/{id}": { target: 3, staging: live, rateLimit: 20 }
+```
+
+Each key under `apis` is an API's **slug**: 3 to 40 lowercase letters, digits and hyphens, starting with a letter,
+no `--`, not ending with `-`, not starting with `staging-`, and not one of the words we keep (see
+[the guide](apis.md#the-address-slug)). List as many APIs as you like.
+
+An API's keys:
+
+| Key | Example | What it is |
+|---|---|---|
+| `routes` | see below | **Required.** The API's whole set of routes. `routes: {}` for none. |
+| `name` | `Shop API` | Up to 60 characters. Default: the slug. |
+| `rateLimit` | `100` | Calls a second for the whole API. Default: the platform's (50). |
+| `cors` | `{ allowOrigins: [https://shop.example] }` | CORS: `allowOrigins` (required), `allowMethods`, `allowHeaders`, `exposeHeaders`, `allowCredentials`, `maxAgeSec`. See [CORS](apis.md#cors). |
+| `ipAllow` | `[41.58.0.0/16]` | Only these addresses or ranges (IPv4 or IPv6) may call. |
+| `ipDeny` | `[203.0.113.7]` | These may never call. |
+| `jwt` | `{ issuer, audiences, jwksUrl }` | How sign-in tokens are checked, for `auth: jwt` routes. All three are required; the addresses are `https://`. |
+
+**Left out keeps, `null` clears.** Leave `name`, `rateLimit`, `cors`, `ipAllow`, `ipDeny` or `jwt` out of the file and
+the API keeps what it has (for example a setting made in the console). Give it and the API gets exactly that. Write
+`null` to clear it: `cors: null` turns CORS off.
+
+**Routes.** Each route's key is `"<METHOD> <path>"`:
+
+- the method is `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `ANY`;
+- the path starts with `/`, and each part is plain text (letters, digits and `. _ ~ -`) or a whole `{name}`;
+  `{name+}` takes the rest of the path and can only be the last part. Up to 200 characters.
+
+Quote the key if you like (`"GET /orders/{id}":`); it's needed only if the path holds characters YAML treats
+specially. A route's settings:
+
+| Key | Default | What it is |
+|---|---|---|
+| `function` | this file's `function` | The function that answers, by name, in the same workspace. **Required** when the file has no `function`. |
+| `auth` | `none` | `none`, `key` (an API key in `X-Api-Key`) or `jwt` (a sign-in token; needs the API's `jwt`). |
+| `scopes` | none | With `auth: jwt`: scopes the token must have, e.g. `[orders:write]`. |
+| `target` | `live` | Which version runs: `live` or a kept version's number, e.g. `3`. |
+| `staging` | none | Which version runs at the staging address (`live` or a number). Without it, staging runs `target`. |
+| `rateLimit` | none | Calls a second for this route. |
+
+`routes` is always the whole set: routes not in the file are removed from the API, and each route is exactly what the
+file says (a setting left out of a route takes its default). `{}` (or nothing) after a route's key means all the
+defaults.
+
+**A file of only APIs.** A `maizehost.yaml` may have `apis:` and no `function:`. Then it describes no function (no
+`runtime`, `handler`, `trigger` and so on, and nothing is packed), and every route must name its `function`:
+
+```yaml
+apis:
+  shop:
+    routes:
+      "GET /orders/{id}": { function: orders-read }
+      "POST /orders": { function: orders-create }
+```
+
+Problems are named by their line, like everything else in the file:
+
+```
+✗ maizehost.yaml line 12: apis.shop.routes: "GTE /orders": the method must be one of GET, POST, PUT, PATCH, DELETE, ANY (did you mean GET?)
+✗ maizehost.yaml line 14: unknown key apis.shop.routes."GET /health".rateLimt (did you mean apis.shop.routes."GET /health".rateLimit?)
+```
+
+`maizehost deploy --dry-run` checks the block and prints what each API would be, without changing anything.
 
 ## Coming later
 
