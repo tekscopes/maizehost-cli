@@ -6,7 +6,8 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # Full versions only (v0.1.0, v1.2.3): the Action's moving tag (v1) must not make a release.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: write

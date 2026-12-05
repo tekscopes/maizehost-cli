@@ -40,5 +40,5 @@ go test ./...
 ./build.sh 0.0.0-dev     # all platforms into dist/, with checksums.txt
 ```
 
-Releases are made by pushing a `v*` tag; the [release workflow](.github/workflows/release.yml) tests, builds and
+Releases are made by pushing a version tag such as `v0.2.0`; the [release workflow](.github/workflows/release.yml) tests, builds and
 publishes them.
