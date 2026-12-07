@@ -41,6 +41,11 @@ type app struct {
 	colorErr       bool
 	multipartMax   int64
 	pollEvery      time.Duration
+	// The newer-version notice (update.go): where the latest release is read from ("" switches the check off),
+	// the clock, and whether standard error is a terminal.
+	latestURL string
+	now       func() time.Time
+	stderrTTY bool
 
 	g globals
 }
@@ -69,6 +74,9 @@ func newApp() *app {
 		colorErr:     color && isTerminal(os.Stderr),
 		multipartMax: multipartMax,
 		pollEvery:    2 * time.Second,
+		latestURL:    latestReleaseURL,
+		now:          time.Now,
+		stderrTTY:    isTerminal(os.Stderr),
 	}
 }
 
@@ -499,7 +507,11 @@ func (a *app) run(ctx context.Context, args []string) int {
 			fmt.Fprintln(a.stdout, c.usage+"\n\n"+globalUsage)
 			return exitOK
 		}
-		return a.result(err)
+		code := a.result(err)
+		if c.name != "version" {
+			a.noticeAfterCommand(ctx) // at most once a day; never changes the output or the exit code
+		}
+		return code
 	}
 	return a.fail(usageErr("unknown command %q. See maizehost --help.", name))
 }
@@ -523,6 +535,15 @@ func (a *app) cmdVersion(_ context.Context, args []string) error {
 		return nil
 	}
 	fmt.Fprintln(a.stdout, "maizehost "+version)
+	// version always asks for the newest release (7 Dec 2026); it says nothing when it can't tell.
+	if a.updateCheckAllowed() {
+		latest := a.latestRelease(context.Background(), true)
+		if msg := updateNotice(latest); msg != "" {
+			fmt.Fprintln(a.stdout, msg)
+		} else if latest != "" {
+			fmt.Fprintln(a.stdout, "You have the latest version.")
+		}
+	}
 	return nil
 }
 

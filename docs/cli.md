@@ -33,7 +33,7 @@ Homebrew and npm packages are coming soon.
 
 ## Signing in
 
-The CLI needs an access token. Make one in the console under **Settings → Access tokens**. See
+The CLI needs an access token. Make one in the console under **Team → Access tokens**. See
 [the scopes](#scopes) each command needs.
 
 It looks for the token in this order:
@@ -61,6 +61,7 @@ In CI, use `MAIZEHOST_TOKEN` from your platform's secret store. On your own mach
 | `MAIZEHOST_TOKEN` | The access token, when `--token` isn't given. |
 | `MAIZEHOST_API` | The API address, when `--api` isn't given. |
 | `CI` | When `true` (set by most CI systems), deploys are recorded as coming from CI rather than the CLI. |
+| `MAIZEHOST_NO_UPDATE_CHECK` | When set, never look for a newer version. |
 
 ## Exit codes
 
@@ -699,7 +700,20 @@ It stops answering within a minute. `--yes` is required. Remove its DNS record a
 maizehost version
 ```
 
-Prints the CLI's own version.
+Prints the CLI's own version, and whether a newer one is out:
+
+```
+maizehost 0.3.1
+A newer maizehost is available: v0.4.0 (you have v0.3.1). Update: curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
+```
+
+or `You have the latest version.` It says nothing more when it can't tell (no network).
+
+#### Newer-version notice
+
+Other commands look for a newer release **at most once a day** and, when there is one, print the same one-line notice
+on standard error after the command has finished. It never changes a command's output or exit code. It stays off with
+`--json`, in pipelines (`CI=true`), when the output isn't a terminal, and when `MAIZEHOST_NO_UPDATE_CHECK=1`.
 
 ## Scopes
 

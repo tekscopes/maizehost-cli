@@ -4,7 +4,7 @@ The Maizehost command line: deploy and manage your Maizehost functions from your
 
 ```sh
 curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
-maizehost login --token mzh_…      # an access token from the console: Settings → Access tokens
+maizehost login --token mzh_…      # an access token from the console: Team → Access tokens
 maizehost init --runtime nodejs20  # writes maizehost.yaml and a hello handler
                                    # (or: maizehost templates, then maizehost init --template webhook-node)
 maizehost deploy                   # ✓ my-function version 1 is live · https://fn.maizehost.com/…

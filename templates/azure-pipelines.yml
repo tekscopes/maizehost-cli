@@ -3,7 +3,7 @@
 # Save this file as azure-pipelines.yml in your repository (or add the steps to yours).
 #
 # Setup, once:
-#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#   1. In the MaizeHost console, go to Team → Access tokens and create a token with the
 #      functions:deploy scope. Copy it: it's shown only once.
 #   2. In Azure DevOps, open the pipeline → Edit → Variables → New variable.
 #      Name: MAIZEHOST_TOKEN. Value: the token. Tick "Keep this value secret".

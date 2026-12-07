@@ -3,7 +3,7 @@
 # Save this file as bitbucket-pipelines.yml in your repository (or add the step to yours).
 #
 # Setup, once:
-#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#   1. In the MaizeHost console, go to Team → Access tokens and create a token with the
 #      functions:deploy scope. Copy it: it's shown only once.
 #   2. In Bitbucket, go to Repository settings → Pipelines → Repository variables.
 #      Name: MAIZEHOST_TOKEN. Value: the token. Tick "Secured".

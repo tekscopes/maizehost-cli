@@ -5,7 +5,7 @@ two-call example, `jq` to read the answers.
 
 Before you start:
 
-- **Make an access token** in the console: **Settings → Access tokens**, with the **functions:deploy** scope.
+- **Make an access token** in the console: **Team → Access tokens**, with the **functions:deploy** scope.
 - **Keep it in an environment variable**, from your CI system's secret store. Don't paste it into scripts.
 
 ```sh

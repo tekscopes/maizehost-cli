@@ -3,7 +3,7 @@
 # Add this job to your .gitlab-ci.yml (or save this file as .gitlab-ci.yml).
 #
 # Setup, once:
-#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#   1. In the MaizeHost console, go to Team → Access tokens and create a token with the
 #      functions:deploy scope. Copy it: it's shown only once.
 #   2. In GitLab, go to Settings → CI/CD → Variables → Add variable.
 #      Key: MAIZEHOST_TOKEN. Value: the token. Tick "Mask variable" and "Protect variable".

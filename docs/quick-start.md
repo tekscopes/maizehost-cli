@@ -5,7 +5,7 @@ You'll make an access token, install the `maizehost` CLI, write a tiny function 
 ## 1. Make an access token
 
 1. Sign in to the MaizeHost console and open the workspace you want to deploy to.
-2. Go to **Settings → Access tokens** and click **Create token**.
+2. Go to **Team → Access tokens** and click **Create token**.
 3. Give it a name (e.g. "My laptop") and pick the scopes. For this guide, tick all four:
 
    | Scope | Lets the token |

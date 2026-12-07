@@ -3,7 +3,7 @@
 # Save this file as .github/workflows/maizehost.yml in your repository.
 #
 # Setup, once:
-#   1. In the MaizeHost console, go to Settings → Access tokens and create a token with the
+#   1. In the MaizeHost console, go to Team → Access tokens and create a token with the
 #      functions:deploy scope. Copy it: it's shown only once.
 #   2. In GitHub, go to Settings → Secrets and variables → Actions → New repository secret.
 #      Name it MAIZEHOST_TOKEN and paste the token.

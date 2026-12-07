@@ -18,7 +18,7 @@ Send a workspace access token in the `Authorization` header:
 Authorization: Bearer mzh_...
 ```
 
-Make tokens in the console under **Settings → Access tokens**:
+Make tokens in the console under **Team → Access tokens**:
 
 - A token is `mzh_` followed by 40 letters and digits. It's shown **once**, when you make it; we keep only a hash.
 - Give it a name, the scopes it needs, and an expiry: 30, 90 or 365 days, or never.

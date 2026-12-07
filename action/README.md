@@ -7,7 +7,7 @@ This Action deploys a function to MaizeHost from your repository. It installs th
 
 1. **Add a `maizehost.yaml`** to your repository. Run `maizehost init` to write one, or see
    [the maizehost.yaml reference](../docs/maizehost-yaml.md).
-2. **Make an access token.** In the console, go to **Settings → Access tokens** and create a token with the
+2. **Make an access token.** In the console, go to **Team → Access tokens** and create a token with the
    **functions:deploy** scope. Copy it now: it's shown only once.
 3. **Save it as a secret.** In GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**.
    Name it `MAIZEHOST_TOKEN` and paste the token.
