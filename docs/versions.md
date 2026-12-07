@@ -10,9 +10,14 @@ A new version is made, and made live straight away, by every successful:
 
 - first deploy (version 1);
 - deploy with new code;
-- change of settings: runtime, handler, size or memory, timeout, or `env`.
+- change of settings: runtime, handler, size or memory, timeout, `env` or `architecture`;
+- secret set or removed (`maizehost secrets set` / `delete`), recorded as "secret STRIPE_KEY set" or "removed",
+  never with its value.
 
-A version holds the code and those settings together. So rolling back brings back both, as they were.
+A version holds the code and those settings together. So rolling back brings back both, as they were: the version
+runs with the secret values it was saved with. What comes next is different for secrets: the function's secrets stay
+the ones it has today, at today's values, and a secret you've removed doesn't come back, so the next change (a deploy,
+a setting, a secret) makes a version with today's secrets.
 
 A change to a schedule alone doesn't make a new version: the schedule belongs to the function, not to a version.
 

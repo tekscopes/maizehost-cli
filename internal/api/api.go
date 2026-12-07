@@ -8,6 +8,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,32 @@ type Client struct {
 	Source    string // X-Maizehost-Client: "cli" or "ci"
 	UserAgent string
 	HTTP      *http.Client
+	// IdempotencyKey, when set, goes with each POST or PUT as the Idempotency-Key header: the API answers a repeat of
+	// the same call (a retry after the answer was lost) with the first call's answer instead of doing it twice. Set it
+	// with Once, one key per step of a command.
+	IdempotencyKey string
+}
+
+// IdempotencyHeader is the header the API reads the key from.
+const IdempotencyHeader = "Idempotency-Key"
+
+// Once is a copy of the client that sends a fresh Idempotency-Key: one per step of a command, the same on any retry of
+// that step.
+func (c *Client) Once() *Client {
+	cp := *c
+	cp.IdempotencyKey = NewIdempotencyKey()
+	return &cp
+}
+
+// NewIdempotencyKey is a random UUID (version 4).
+func NewIdempotencyKey() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("no random source: " + err.Error())
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 // Error is a refusal from the API (or the upload address), in its words.
@@ -90,6 +117,9 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	}
 	if c.UserAgent != "" {
 		req.Header.Set("User-Agent", c.UserAgent)
+	}
+	if c.IdempotencyKey != "" && (method == http.MethodPost || method == http.MethodPut) {
+		req.Header.Set(IdempotencyHeader, c.IdempotencyKey)
 	}
 	return c.send(req)
 }

@@ -216,15 +216,25 @@ func (a *app) printPlan(spec manifest.API) {
 	}
 }
 
-// applyError is an API that deploy couldn't apply. The ones before it were applied; the ones after it weren't tried.
+// applyError is an API (or, with queue, a queue) that deploy couldn't apply. The ones before it were applied; the ones
+// after it weren't tried. Queues go before the function, so a queue's error stops the function and the APIs too.
 type applyError struct {
 	slug     string
 	applied  []string
 	deployed *functionOutput // the function deployed before it, if any
 	err      error
+	queue    bool // slug is a queue's name (6 Dec 2026)
 }
 
-func (e *applyError) Error() string { return "API " + e.slug + ": " + e.err.Error() }
+// label is "API" or "Queue".
+func (e *applyError) label() string {
+	if e.queue {
+		return "Queue"
+	}
+	return "API"
+}
+
+func (e *applyError) Error() string { return e.label() + " " + e.slug + ": " + e.err.Error() }
 func (e *applyError) Unwrap() error { return e.err }
 
 // ---------------------------------------------------------------- maizehost apis
@@ -628,7 +638,7 @@ func (a *app) apisKeyCreate(ctx context.Context, slug string, o apisFlags) error
 	if err != nil {
 		return err
 	}
-	raw, _, err := c.JSON(ctx, http.MethodPost, api.Path("apis", slug, "keys"), body)
+	raw, _, err := c.Once().JSON(ctx, http.MethodPost, api.Path("apis", slug, "keys"), body)
 	if err != nil {
 		return err
 	}

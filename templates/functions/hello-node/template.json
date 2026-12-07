@@ -1,0 +1,11 @@
+{
+  "id": "hello-node",
+  "name": "Hello world (Node.js)",
+  "description": "Answers every request with a little JSON that names the path it was called on. A good first function.",
+  "runtime": "nodejs20",
+  "runtimeName": "Node.js 20",
+  "handler": "index.handler",
+  "trigger": "http",
+  "access": "public",
+  "files": ["index.js", "maizehost.yaml"]
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -15,21 +16,29 @@ import (
 	"github.com/tekscopes/maizehost-cli/internal/pack"
 )
 
-const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--only function|apis] [--dry-run]
+const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--only function|apis|queues] [--dry-run]
 
-Reads and checks maizehost.yaml, packs the included files into a zip (the same files always give the same zip),
-uploads it, deploys it and prints the live version and address. Then makes each API under apis: match the file,
-in the file's order, stopping at the first one that's refused.
+Reads and checks maizehost.yaml and packs the included files into a zip (the same files always give the same zip).
+First makes each queue under queues: match the file (a queue the function runs on must be there before it), then
+uploads and deploys the function and prints the live version and address. Then makes each API under apis: match
+the file. Queues and APIs go in the file's order, stopping at the first one that's refused.
+
+When the file lists secrets:, each must already be set on the function (maizehost secrets set): deploy checks
+before it changes anything and stops, naming the first one missing. A function that doesn't exist yet can't hold
+secrets: it's deployed, and the secrets still to set are listed.
 
   -f, --file FILE    the yaml to read (default maizehost.yaml); its folder is what gets packed
   -m, --message TEXT what this deploy is (default: the last commit's subject, in a git repo)
   --commit ID        the commit it's built from (default: git rev-parse HEAD, when there are no uncommitted
                      changes). Deploying the live version's commit with the same settings makes no new version.
-  --only WHAT        function: only the function; apis: only the APIs
-  --dry-run          only check the yaml, build the zip (at .maizehost/build.zip) and print what the APIs would be
+  --only WHAT        function: only the function; apis: only the APIs; queues: only the queues
+  --dry-run          only check the yaml, build the zip (at .maizehost/build.zip) and print what the queues and
+                     APIs would be
 
 With --json, prints {"function","version","url","deployId","unchanged","apis"}; apis is a list of
-{"slug","url","created","changes"}. For a file with only apis:, the function's keys are null.`
+{"slug","url","created","changes"}. For a file without a function, the function's keys are null. A file with
+queues: adds "queues": [{"name","created","changed"}]. A first deploy whose secrets aren't set yet adds
+"secretsToSet": [names].`
 
 const (
 	maxMessage = 200
@@ -47,10 +56,30 @@ type deployBody struct {
 	Env        *map[string]string `json:"env,omitempty"` // a pointer, so env: {} is sent (removes them all)
 	Trigger    string             `json:"trigger,omitempty"`
 	Schedule   *manifest.Schedule `json:"schedule,omitempty"`
-	Access     string             `json:"access,omitempty"`
-	Region     string             `json:"region,omitempty"`
-	Message    string             `json:"message,omitempty"`
-	Commit     string             `json:"commit,omitempty"`
+	// For trigger queue: the queue's name, messages a run and seconds to wait.
+	Queue   *manifest.QueueTrigger `json:"queue,omitempty"`
+	Access  string                 `json:"access,omitempty"`
+	Region  string                 `json:"region,omitempty"`
+	Message string                 `json:"message,omitempty"`
+	Commit  string                 `json:"commit,omitempty"`
+	// "x86" or "arm"; left out for the API's default (x86) or what the function has.
+	Architecture string `json:"architecture,omitempty"`
+	// The network to join, { name, subnets }; null (network: null) leaves it; left out changes nothing.
+	Network json.RawMessage `json:"network,omitempty"`
+}
+
+// networkBody is the deploy's network for n: { name, subnets: "private" | "public" | [ids] }, subnets left out for the
+// API's default (private).
+func networkBody(n *manifest.Network) json.RawMessage {
+	body := map[string]any{"name": n.Name}
+	switch {
+	case len(n.SubnetIDs) > 0:
+		body["subnets"] = n.SubnetIDs
+	case n.Subnets != "":
+		body["subnets"] = n.Subnets
+	}
+	b, _ := json.Marshal(body)
+	return b
 }
 
 // bodyFor maps maizehost.yaml to the deploy's JSON.
@@ -63,12 +92,21 @@ func bodyFor(m *manifest.Manifest) deployBody {
 		TimeoutSec: m.Timeout,
 		Trigger:    m.Trigger.Kind,
 		Schedule:   m.Trigger.Schedule,
+		Queue:      m.Trigger.Queue,
 		Access:     m.Trigger.Access,
 		Region:     m.Region,
+
+		Architecture: m.Architecture,
 	}
 	if m.Env != nil {
 		env := m.Env
 		b.Env = &env
+	}
+	switch {
+	case m.LeaveNetwork:
+		b.Network = json.RawMessage("null")
+	case m.Network != nil:
+		b.Network = networkBody(m.Network)
 	}
 	return b
 }
@@ -92,6 +130,10 @@ type deployOutput struct {
 	DeployID  *string     `json:"deployId"`
 	Unchanged *bool       `json:"unchanged"`
 	APIs      []apiOutput `json:"apis"`
+	// Queues: each queue under queues:, made or changed before the function; a list when the file has queues:, else left out.
+	Queues []queueOutput `json:"queues,omitempty"`
+	// SecretsToSet: a first deploy's secrets (from secrets:) that still need a value; left out otherwise.
+	SecretsToSet []string `json:"secretsToSet,omitempty"`
 }
 
 // functionOutput is the function's part of deployOutput.
@@ -137,9 +179,9 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	}
 	only = strings.ToLower(strings.TrimSpace(only))
 	switch only {
-	case "", "function", "apis":
+	case "", "function", "apis", "queues":
 	default:
-		return usageErr("--only is function or apis (got %q).", only)
+		return usageErr("--only is function, apis or queues (got %q).", only)
 	}
 
 	wd, err := a.workDir()
@@ -155,15 +197,22 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	}
 	name := filepath.Base(m.File)
 	if only == "function" && m.Function == "" {
-		return configErr("%s has no function to deploy, only apis:. Leave out --only function.", name)
+		return configErr("%s has no function to deploy. Leave out --only function.", name)
 	}
 	if only == "apis" && len(m.APIs) == 0 {
 		return configErr("%s has no apis: to apply. Leave out --only apis.", name)
 	}
-	doFunction := m.Function != "" && only != "apis"
+	if only == "queues" && len(m.Queues) == 0 {
+		return configErr("%s has no queues: to apply. Leave out --only queues.", name)
+	}
+	doFunction := m.Function != "" && (only == "" || only == "function")
 	apis := m.APIs
-	if only == "function" {
+	if only == "function" || only == "queues" {
 		apis = nil
+	}
+	queues := m.Queues
+	if only == "function" || only == "apis" {
+		queues = nil
 	}
 
 	var client *api.Client
@@ -180,18 +229,46 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 		}
 	}
 	if dryRun {
-		return a.dryRun(m, built, apis)
+		return a.dryRun(m, built, apis, queues)
 	}
 
 	out := deployOutput{APIs: []apiOutput{}}
+	if len(queues) > 0 {
+		out.Queues = []queueOutput{}
+	}
 	var fn *functionOutput
+	// Every secret the file needs is set, checked before anything changes.
+	var toSet []string
+	if built != nil {
+		if toSet, err = a.checkSecrets(ctx, client, m); err != nil {
+			return err
+		}
+	}
+	// The queues first: a function that runs on one needs it there (6 Dec 2026).
+	var made []string
+	for _, spec := range queues {
+		a.progress("Applying queue %s…", spec.Name)
+		res, err := a.applyQueue(ctx, client, spec, m.Region)
+		if err != nil {
+			return &applyError{slug: spec.Name, applied: made, err: err, queue: true}
+		}
+		made = append(made, spec.Name)
+		out.Queues = append(out.Queues, res)
+		if !a.g.json {
+			a.printQueue(res)
+		}
+	}
 	if built != nil {
 		if fn, err = a.deployFunction(ctx, client, m, built); err != nil {
 			return err
 		}
 		out.Function, out.Version, out.URL, out.DeployID, out.Unchanged = &fn.Function, fn.Version, fn.URL, fn.DeployID, &fn.Unchanged
+		out.SecretsToSet = toSet
 		if !a.g.json {
 			a.printFunction(fn)
+			for _, name := range toSet {
+				a.progress("! %s needs the secret %s. Run: maizehost secrets set %s %s", m.Function, name, m.Function, name)
+			}
 		}
 	}
 
@@ -212,6 +289,43 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 		writeJSON(a.stdout, out)
 	}
 	return nil
+}
+
+// checkSecrets makes sure every name under secrets: is set on the function before the deploy changes anything: the
+// first one missing stops it. A function that doesn't exist yet can't hold secrets, so its deploy goes ahead and the
+// names to set are answered (there's no live version they could break). Only names are ever read.
+func (a *app) checkSecrets(ctx context.Context, client *api.Client, m *manifest.Manifest) ([]string, error) {
+	if len(m.Secrets) == 0 {
+		return nil, nil
+	}
+	raw, _, err := client.Do(ctx, http.MethodGet, api.Path("functions", m.Function, "secrets"), nil, nil, "")
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		// Not found: a new function, unless the function is there (then the refusal stands).
+		if _, _, ferr := client.Do(ctx, http.MethodGet, api.Path("functions", m.Function), nil, nil, ""); ferr == nil {
+			return nil, err
+		} else if !errors.As(ferr, &apiErr) || apiErr.Status != http.StatusNotFound {
+			return nil, ferr
+		}
+		return append([]string(nil), m.Secrets...), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var list secretList
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, failedErr("internal", "The API's answer couldn't be read. Try again in a moment.")
+	}
+	set := map[string]bool{}
+	for _, s := range list.Secrets {
+		set[s.Name] = true
+	}
+	for _, name := range m.Secrets {
+		if !set[name] {
+			return nil, failedErr("secret_missing", "%s isn't set. Run: maizehost secrets set %s %s", name, m.Function, name)
+		}
+	}
+	return nil, nil
 }
 
 // build is the function's packed code and its deploy settings.
@@ -258,17 +372,18 @@ func (a *app) deployFunction(ctx context.Context, client *api.Client, m *manifes
 	name, zip, body := m.Function, b.zip, b.body
 	var raw []byte
 	var err error
+	// Each step sends its own Idempotency-Key (client.Once), so a repeat of a step is answered, not done twice.
 	if int64(len(zip)) <= a.multipartMax {
 		settings, _ := json.Marshal(body)
 		a.progress("Deploying %s…", name)
-		raw, _, err = client.Multipart(ctx, api.Path("functions", name, "deploy"), settings, "code.zip", zip)
+		raw, _, err = client.Once().Multipart(ctx, api.Path("functions", name, "deploy"), settings, "code.zip", zip)
 	} else {
 		var linkRaw []byte
 		var req any
 		if m.Region != "" {
 			req = map[string]string{"region": m.Region}
 		}
-		linkRaw, _, err = client.JSON(ctx, http.MethodPost, api.Path("functions", name, "uploads"), req)
+		linkRaw, _, err = client.Once().JSON(ctx, http.MethodPost, api.Path("functions", name, "uploads"), req)
 		if err != nil {
 			return nil, err
 		}
@@ -286,7 +401,7 @@ func (a *app) deployFunction(ctx context.Context, client *api.Client, m *manifes
 		}
 		body.UploadID = link.UploadID
 		a.progress("Deploying %s…", name)
-		raw, _, err = client.JSON(ctx, http.MethodPost, api.Path("functions", name, "deploy"), body)
+		raw, _, err = client.Once().JSON(ctx, http.MethodPost, api.Path("functions", name, "deploy"), body)
 	}
 	if err != nil {
 		return nil, err
@@ -320,7 +435,7 @@ func (a *app) printFunction(fn *functionOutput) {
 	}
 }
 
-func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API) error {
+func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API, queues []manifest.Queue) error {
 	var out string
 	if b != nil {
 		out = filepath.Join(m.Dir, ".maizehost", "build.zip")
@@ -336,7 +451,11 @@ func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API) error 
 		for _, spec := range apis {
 			plan = append(plan, map[string]any{"slug": spec.Slug, "body": apiBody(spec)})
 		}
-		res := map[string]any{"dryRun": true, "function": nil, "files": []string{}, "bytes": 0, "zip": nil, "settings": nil, "apis": plan}
+		queuePlan := []map[string]any{}
+		for _, spec := range queues {
+			queuePlan = append(queuePlan, map[string]any{"name": spec.Name, "body": queueBody(spec, m.Region)})
+		}
+		res := map[string]any{"dryRun": true, "function": nil, "files": []string{}, "bytes": 0, "zip": nil, "settings": nil, "apis": plan, "queues": queuePlan}
 		if b != nil {
 			paths := make([]string, len(b.files))
 			for i, f := range b.files {
@@ -357,13 +476,19 @@ func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API) error 
 			fmt.Fprintln(a.stdout, "  "+f.Path)
 		}
 	}
+	for _, spec := range queues {
+		a.printQueuePlan(spec)
+	}
 	for _, spec := range apis {
 		a.printPlan(spec)
 	}
 	file := filepath.Base(m.File)
 	checked := fmt.Sprintf("%d %s", len(apis), plural(len(apis), "API", "APIs"))
+	if len(queues) > 0 {
+		checked = fmt.Sprintf("%d %s and %s", len(queues), plural(len(queues), "queue", "queues"), checked)
+	}
 	switch {
-	case b != nil && len(apis) == 0:
+	case b != nil && len(apis) == 0 && len(queues) == 0:
 		a.ok("%s is fine. Built %s (%d %s, %s). Nothing was deployed.", file, relTo(m.Dir, out),
 			len(b.files), plural(len(b.files), "file", "files"), pack.HumanSize(int64(len(b.zip))))
 	case b != nil:

@@ -132,12 +132,12 @@ func (a *app) fail(err error) int {
 	var applyErr *applyError
 	prefix, extra := "", map[string]any{}
 	if errors.As(err, &applyErr) {
-		prefix = "API " + applyErr.slug + ": "
+		prefix = applyErr.label() + " " + applyErr.slug + ": "
 		applied := applyErr.applied
 		if applied == nil {
 			applied = []string{}
 		}
-		extra["api"], extra["applied"] = applyErr.slug, applied
+		extra[strings.ToLower(applyErr.label())], extra["applied"] = applyErr.slug, applied
 		if applyErr.deployed != nil {
 			extra["deployed"] = applyErr.deployed
 		}
@@ -186,11 +186,19 @@ func (a *app) fail(err error) int {
 		fmt.Fprintln(a.stderr, a.paint(a.colorErr, dim, "  deploy "+deployID+" (the live version didn't change)"))
 	}
 	if applyErr != nil {
-		note := "  No API was applied."
+		what := "API"
+		if applyErr.queue {
+			what = "queue"
+		}
+		note := "  No " + what + " was applied."
 		if len(applyErr.applied) > 0 {
 			note = "  Applied before it: " + strings.Join(applyErr.applied, ", ") + "."
 		}
-		fmt.Fprintln(a.stderr, a.paint(a.colorErr, dim, note+" The APIs after it weren't tried."))
+		after := " The APIs after it weren't tried."
+		if applyErr.queue {
+			after = " The queues after it, the function and the APIs weren't tried."
+		}
+		fmt.Fprintln(a.stderr, a.paint(a.colorErr, dim, note+after))
 	}
 	return exit
 }
@@ -416,15 +424,21 @@ func init() {
 	commands = []command{
 		{"login", "Store an access token", loginUsage, (*app).cmdLogin},
 		{"logout", "Forget the stored token", "maizehost logout", (*app).cmdLogout},
-		{"init", "Write a maizehost.yaml", initUsage, (*app).cmdInit},
+		{"init", "Write a maizehost.yaml, or start from a template", initUsage, (*app).cmdInit},
+		{"templates", "List the built-in function templates", templatesUsage, (*app).cmdTemplates},
 		{"deploy", "Deploy the function and APIs in maizehost.yaml", deployUsage, (*app).cmdDeploy},
 		{"functions", "List functions, or show one", functionsUsage, (*app).cmdFunctions},
 		{"versions", "List a function's kept versions", "maizehost versions <name>", (*app).cmdVersions},
 		{"rollback", "Make a kept version live again", rollbackUsage, (*app).cmdRollback},
 		{"invoke", "Run a function once", invokeUsage, (*app).cmdInvoke},
 		{"logs", "Read a function's logs", logsUsage, (*app).cmdLogs},
+		{"metrics", "Show a function's runs, errors and run times", metricsUsage, (*app).cmdMetrics},
 		{"delete", "Delete a function", deleteUsage, (*app).cmdDelete},
+		{"secrets", "List, set and delete a function's secrets", secretsUsage, (*app).cmdSecrets},
 		{"apis", "List, show and delete APIs; their keys and usage", apisUsage, (*app).cmdAPIs},
+		{"alerts", "List, create, delete and test a function's alerts", alertsUsage, (*app).cmdAlerts},
+		{"queues", "List, make and delete queues; send, redrive and purge", queuesUsage, (*app).cmdQueues},
+		{"domains", "Serve an API or a function on your own domain", domainsUsage, (*app).cmdDomains},
 		{"version", "Print the CLI's version", "maizehost version", (*app).cmdVersion},
 	}
 }

@@ -111,22 +111,56 @@ Python, it also writes a small hello handler.
 | Flag | What it does |
 |---|---|
 | `--runtime` | The runtime, by our id (`nodejs20`, `python3.12`, …). See [the list](maizehost-yaml.md#runtime). |
+| `--template` | Start from a built-in template instead: see [`maizehost templates`](#maizehost-templates). |
 | `--name` | The function's name. |
-| `--force` | Overwrite an existing `maizehost.yaml`. Without it, `init` won't. |
+| `--force` | Overwrite files that are already there. Without it, `init` won't. |
+
+#### Starting from a template
+
+```sh
+maizehost init --template webhook-node --name orders-webhook
+```
+
+Writes the template's code and its `maizehost.yaml` (with your function's name in it) in the current folder, ready
+for `maizehost deploy`. The templates are inside the CLI, so this works offline. If any of the template's files is
+already in the folder, nothing is written; add `--force` to overwrite them. `--template` comes with its own runtime,
+so it doesn't take `--runtime`.
+
+### `maizehost templates`
+
+```sh
+maizehost templates [--json]
+```
+
+Lists the built-in templates. Each is for Node.js 20 and Python 3.12 (ids ending `-node` and `-python`):
+
+| Template | What it does |
+|---|---|
+| `hello-node`, `hello-python` | Hello world: answers every request with a little JSON naming the path. Public HTTP. |
+| `webhook-node`, `webhook-python` | Webhook receiver: takes POSTs and answers 204. With a `WEBHOOK_SECRET` secret set, each request's `x-signature` header must be the HMAC-SHA256 of its body (hex, `sha256=` in front is fine), or it gets 401. |
+| `schedule-node`, `schedule-python` | Scheduled job: runs every hour (change it in `maizehost.yaml`) and writes a line to its logs. |
+| `queue-worker-node`, `queue-worker-python` | Queue worker: takes messages from one of your queues in batches and logs each one. A message whose body is `fail` makes the batch fail, to show how failed messages are tried again. |
+
+The console has the same templates (Functions, New function, From a template), and the API lists them at
+[`GET /v1/templates`](api.md#templates).
 
 ### `maizehost deploy`
 
 ```sh
-maizehost deploy [-f maizehost.yaml] [--message "…"] [--commit <sha>] [--only function|apis] [--dry-run]
+maizehost deploy [-f maizehost.yaml] [--message "…"] [--commit <sha>] [--only function|apis|queues] [--dry-run]
 ```
 
-Deploys the function described in `maizehost.yaml`, then its [APIs](apis.md):
+Deploys the function described in `maizehost.yaml`, with its [queues](queues.md) before it and its [APIs](apis.md)
+after it:
 
 1. reads and checks the config file;
 2. zips the files it includes, and shows how many and how big;
-3. uploads the zip and deploys it;
-4. prints the version that is now live and the address;
-5. makes each API under `apis:` match the file, in the file's order, and prints what changed.
+3. when the file lists `secrets:`, checks each is set on the function (see [secrets](#maizehost-secrets));
+4. makes each queue under `queues:` match the file, in the file's order (`✓ Queue orders made`, `updated` or
+   `unchanged`); a refused queue stops the deploy before the function;
+5. uploads the zip and deploys it;
+6. prints the version that is now live and the address;
+7. makes each API under `apis:` match the file, in the file's order, and prints what changed.
 
 ```
 Packing 214 files (3.4 MB)
@@ -156,9 +190,10 @@ before it (the function, deployed first, stays deployed; the refused API stays a
 | `--commit <id>` | The commit this code is from, up to 64 characters, no spaces. Default: in a git repository, the current commit (`git rev-parse HEAD`). |
 | `--only function` | Deploy only the function, not the APIs. |
 | `--only apis` | Apply only the APIs: nothing is packed or deployed. |
-| `--dry-run` | Check the config, build the zip and print what each API would be, but change nothing. The zip is written to `.maizehost/build.zip`. |
+| `--only queues` | Apply only the queues: nothing is packed or deployed. |
+| `--dry-run` | Check the config, build the zip and print what each queue and API would be, but change nothing. The zip is written to `.maizehost/build.zip`. |
 
-A config with only `apis:` (no `function:`) applies its APIs and packs nothing.
+A config with only `apis:` and `queues:` (no `function:`) applies them and packs nothing.
 
 Good to know:
 
@@ -168,6 +203,10 @@ Good to know:
   settings haven't changed, no new version is made. If you changed files without committing, commit first, or pass
   a new `--commit`.
 - **A failed deploy changes nothing**: the live version stays live.
+- **Secrets are checked first.** If a name under `secrets:` isn't set on the function, nothing is uploaded or changed:
+  `✗ STRIPE_KEY isn't set. Run: maizehost secrets set orders-webhook STRIPE_KEY` (exit code 1, `secret_missing` with
+  `--json`). A function's first deploy can't check (it doesn't exist yet): it deploys and lists the secrets to set
+  next, and `--json` adds `"secretsToSet": ["STRIPE_KEY"]`.
 - **The same files always give the same zip** (files in order, fixed timestamps).
 - Zips up to 5 MB go in one request. Bigger ones are uploaded first, up to your workspace's code limit (100 MB by
   default).
@@ -182,8 +221,11 @@ With `--json`, the answer is one line:
 - `apis` lists each API applied, in the file's order (`[]` when there are none). `created` is `true` when the deploy
   made it; `changes` counts the routes added, updated and removed, and `settings` is `true` when its settings changed.
   All zero and `false` means it already matched the file.
-- For a config with only `apis:` (or with `--only apis`), `function`, `version`, `url`, `deployId` and `unchanged`
-  are `null`.
+- For a config with only `apis:` and `queues:` (or with `--only apis` or `--only queues`), `function`, `version`,
+  `url`, `deployId` and `unchanged` are `null`.
+- A config with `queues:` adds `"queues": [{"name":"orders","created":true,"changed":false}]`, in the file's order
+  (`changed` is `true` when a setting of an existing queue changed). If a queue is refused, the answer is the error,
+  with `queue` (the refused one) and `applied` (the queues applied before it); the function and APIs weren't tried.
 - If an API is refused, the answer is the error, with `api` (the refused one), `applied` (the slugs applied before it)
   and, when the function was deployed first, `deployed` (its `function`, `version`, `url`, `deployId` and
   `unchanged`):
@@ -210,8 +252,15 @@ orders-webhook   Node.js 20   public   7        ACTIVE  2026-12-05 09:41
 maizehost functions show orders-webhook
 ```
 
-Shows one function: its address, runtime, handler, memory, timeout, trigger or schedule, region, live version and
-the names of its settings (never their values).
+Shows one function: its address, runtime, handler, memory, timeout, architecture (`x86` or `arm`), trigger or
+schedule, region, live version, the names of its settings and the names of its secrets (never their values). For a
+function in one of your [private networks](maizehost-yaml.md#private-networks), the network, its subnets and whether
+it can reach the internet:
+
+```
+Network       main (private subnets; no internet)
+              This function can reach your servers but not the internet. Add an internet gateway to the network to change that.
+```
 
 ### `maizehost versions`
 
@@ -219,8 +268,9 @@ the names of its settings (never their values).
 maizehost versions orders-webhook
 ```
 
-Lists the versions kept, newest first: number, whether it's live, when, by whom, from where (console, CLI, CI or
-API), its commit and its message.
+Lists the versions kept, newest first: number, whether it's live, its architecture, when, by whom, from where
+(console, CLI, CI or API), its commit and its message. With `--json`, each version also lists the names that were
+secrets in it (never their values).
 
 ### `maizehost rollback`
 
@@ -249,15 +299,116 @@ log (dimmed). Works for HTTP and scheduled functions.
 
 ```sh
 maizehost logs orders-webhook [--since 15m] [-f]
+maizehost logs orders-webhook --request-id 8f5c2b1e-4d3a-4f7e-9c2d-1a2b3c4d5e6f
 ```
 
 Prints the function's log lines, oldest first: what your code wrote, plus a line for each run like
-"Finished in 12.5 ms, used 64 MB of 128 MB".
+"Finished in 12.5 ms, used 64 MB of 128 MB". When a line says which run wrote it and how serious it is, those are
+shown before the message:
+
+```
+2026-12-05T09:41:20.114Z WARN  8f5c2b1e-4d3a-4f7e-9c2d-1a2b3c4d5e6f Stock is low for A-1001
+2026-12-05T09:41:20.127Z INFO  8f5c2b1e-4d3a-4f7e-9c2d-1a2b3c4d5e6f Finished in 12.5 ms, used 64 MB of 128 MB
+```
+
+The level is `INFO`, `WARN` or `ERROR`. Lines written with `console.log`, `console.warn`, `console.error` (Node.js)
+or the `logging` module (Python) carry both; a plain `print()` carries neither. A run that failed or timed out ends
+with an `ERROR` line.
 
 | Flag | What it does |
 |---|---|
-| `--since <when>` | How far back: `30s`, `15m`, `1h`, `2d`, or a time like `2026-12-05T10:00:00Z`. Default `15m`. |
+| `--since <when>` | How far back: `30s`, `15m`, `1h`, `2d`, or a time like `2026-12-05T10:00:00Z`. Default `15m` (`24h` with `--request-id`). |
+| `--request-id <id>` | Only the lines of that run. Copy the id from a line, or from your function's own error report. |
+| `--limit <n>` | Lines per request, 1 to 1000. |
 | `-f` | Keep following new lines (every 2 seconds) until you press Ctrl-C. |
+
+### `maizehost metrics`
+
+```sh
+maizehost metrics orders-webhook [--range 24h] [--version 3]
+```
+
+Prints how the function has been doing over the range: a summary, then a short table (times in UTC).
+
+```
+orders-webhook · last 24h
+Runs       1234
+Errors     12 (0.97%)
+Throttles  0
+Run time   p50 12.5 ms · p95 80.1 ms · max 312 ms
+
+FROM (UTC)  RUNS  ERRORS  THROTTLES  P95 MS
+10:10       98    1       0          75.2
+12:10       110   0       0          80.1
+…
+```
+
+- **Runs**: times the function ran. **Errors**: runs that failed, and their share of runs.
+- **Throttles**: runs turned away because too many were already running at once.
+- **Run time**: half the runs took at most p50, 95 in 100 took at most p95, and the longest took max.
+- Each table row adds up its runs, errors and throttles, and shows its slowest p95.
+
+| Flag | What it does |
+|---|---|
+| `--range <range>` | `1h`, `24h`, `7d` or `30d`. Default `24h`. |
+| `--version <n>` | Only that version's runs (see `maizehost versions`). Throttled runs never started, so they show as 0. |
+
+With `--json` it prints the API's answer as it is (see [the API](api.md#read-metrics)).
+
+### `maizehost secrets`
+
+A **secret** is a setting whose value is never shown again: the function reads it like any other setting, but no
+answer, version, log or output of this CLI holds its value, not even with `--json` or in an error. List the names a
+function needs under [`secrets:`](maizehost-yaml.md#secrets) in `maizehost.yaml`, and set each value once.
+
+```sh
+maizehost secrets list orders-webhook
+maizehost secrets set orders-webhook STRIPE_KEY [--value-file key.txt]
+maizehost secrets delete orders-webhook STRIPE_KEY --yes
+```
+
+`list` shows the names, when each was last set and by whom:
+
+```
+NAME        UPDATED               BY
+DB_URL      2026-12-06T08:30:00Z  Ada Obi
+STRIPE_KEY  2026-12-06T08:31:12Z  Ada Obi
+```
+
+`set` reads the value from standard input, never from an argument, so it stays out of your shell history:
+
+- **Pipe it in** (in a pipeline, from the platform's secret store):
+  `printf '%s' "$STRIPE_KEY" | maizehost secrets set orders-webhook STRIPE_KEY`
+- **From a file**: `--value-file key.txt`. Good for multi-line values such as keys.
+- **Type or paste it** when asked, then press Enter. It shows on screen as you type, so prefer a pipe or a file on
+  a shared screen.
+
+One trailing line break is dropped. A plain setting of the same name becomes the secret.
+
+```
+✓ STRIPE_KEY set on orders-webhook · version 8 is live
+```
+
+`delete` removes the secret from the function; `--yes` is required.
+
+```
+✓ STRIPE_KEY removed from orders-webhook · version 9 is live
+```
+
+| Flag | What it does |
+|---|---|
+| `--value-file <file>` | `set`: read the value from a file instead of standard input. |
+| `--yes` | `delete`: confirm. |
+
+Good to know:
+
+- Setting or deleting a secret makes a **new version**, shown in the deploy history as "secret STRIPE_KEY set" or
+  "secret STRIPE_KEY removed". After a rollback, the next change keeps today's secrets (see [Versions](versions.md)).
+- Names: capital letters, digits and `_`, not starting with a digit, at most 64 characters. Values: at most 4 KB.
+  A function's settings and secrets together can be at most 4 KB, and count together towards its 50 settings.
+- `env:` in `maizehost.yaml` replaces the plain settings only: secrets are kept. A secret's name in `env:` is refused.
+- A secret's value of 4 characters or more is shown as `****` in `invoke` and `logs` output.
+- With `--json`, `set` and `delete` print `{"function","secret","deployId","version"}`; `list` prints the API's answer.
 
 ### `maizehost delete`
 
@@ -355,6 +506,193 @@ TOTAL             11224  3       27
 Calls, errors (`5xx` answers) and throttled calls (`429`). `--from` and `--to` take a UTC day (`2026-12-05`) or hour
 (`2026-12-05T14`); the default is the last 7 days. `--by` groups by `hour` (default), `route` or `key`.
 
+### `maizehost alerts`
+
+An alert watches one of a function's metrics and tells you when it goes wrong, and again when it's fine. See
+[Alerts](api.md#alerts) for how they're checked and what the webhook is sent. Each command takes `--json`, which
+prints the API's answer as it is.
+
+#### `maizehost alerts list`
+
+```sh
+maizehost alerts list orders
+```
+
+```
+ID     NAME             RULE                   STATE   STATUS  LAST VALUE  LAST FIRED            SENDS TO
+5b0c…  Checkout errors  errors >= 5 in 15 min  FIRING  ACTIVE  7           2026-12-06T10:05:00Z  2 emails, webhook
+```
+
+#### `maizehost alerts create`
+
+```sh
+maizehost alerts create orders --metric errors --threshold 5 --window 15 \
+  --email ops@example.com --email dev@example.com --webhook https://hooks.example.com/alerts
+```
+
+| Flag | What it does |
+|---|---|
+| `--metric` | Required. `errors` (failed runs), `error_rate` (failed runs as a percentage of runs), `duration_p95` (the 95th percentile run time, in ms) or `throttles` (runs turned away for being over the function's limit). |
+| `--threshold <n>` | Required. The value that fires the alert: a whole number for `errors` and `throttles`, up to `100` for `error_rate`, up to `900000` (ms) for `duration_p95`. |
+| `--window <min>` | The minutes the metric is read over: `5`, `15` (default) or `60`. |
+| `--name` | What to call it. By default, what it watches ("5 or more errors in 15 minutes"). |
+| `--email` | An address to email. Repeat it, or separate addresses with commas; 10 at most. The workspace owner always gets a notice in the console. |
+| `--webhook` | A public `https` address we POST each alert to, signed. |
+
+With `--webhook`, the webhook's secret (`whsec_…`) is printed **once**: alone on standard output, with a note on
+standard error. Keep it to check the signatures:
+
+```sh
+SECRET=$(maizehost alerts create orders --metric errors --threshold 5 --webhook https://hooks.example.com/alerts)
+```
+
+A function can have up to 10 alerts.
+
+#### `maizehost alerts delete`
+
+```sh
+maizehost alerts delete orders <alertId> --yes
+```
+
+The alert is no longer checked. `--yes` is required.
+
+#### `maizehost alerts test`
+
+```sh
+maizehost alerts test orders <alertId>
+```
+
+Sends a notice on every channel the alert has, with state `TEST`: the owner's notice, each address and the webhook.
+The alert's state doesn't change. Exits `1` when the webhook didn't take it, with the reason.
+
+### `maizehost queues`
+
+[Queues](queues.md) hold messages until a function handles them. `maizehost deploy` makes and changes them from
+`queues:` in `maizehost.yaml`; these commands do it by hand, send messages and look after held ones. Each takes
+`--json`, which prints the API's answer as it is.
+
+#### `maizehost queues list`
+
+```
+NAME    VISIBILITY  KEPT  TRIES  FUNCTIONS
+orders  90 s        96 h  5      orders-worker
+```
+
+#### `maizehost queues create`
+
+```sh
+maizehost queues create orders [--visibility-timeout 90] [--retention-hours 96] [--max-receives 5] [--region <code>]
+```
+
+| Flag | What it does |
+|---|---|
+| `--visibility-timeout <sec>` | Seconds a message being handled is hidden from others: 0 to 43200, default 30. At least the timeout of each function on the queue. |
+| `--retention-hours <h>` | Hours an unhandled message is kept: 1 to 336, default 96. |
+| `--max-receives <n>` | Failed tries before a message moves to the holding queue: 1 to 50, default 5. |
+| `--region <code>` | Where to make it; default the workspace's. |
+
+#### `maizehost queues show`
+
+```sh
+maizehost queues show orders
+```
+
+Its settings, the functions on it, the messages waiting, being handled and held now, and what was handled and
+failed in the last 24 hours. When messages are held, it says how to move them back.
+
+#### `maizehost queues send`
+
+```sh
+maizehost queues send orders --body '{"id": "A-1001"}' [--delay 60]
+maizehost queues send orders --file order.json
+echo '{"id": "A-1002"}' | maizehost queues send orders
+```
+
+The message is `--body`, else the contents of `--file`, else standard input: text of at most 256 KB. `--delay`
+(0 to 900 seconds) holds it back before it can be handled. Prints `✓ Sent to orders · <id>`.
+
+#### `maizehost queues redrive`
+
+```sh
+maizehost queues redrive orders
+```
+
+Moves the held messages back to the queue to be handled again (fix the function first). It happens in the
+background: `✓ Moving 2 held messages back to orders`.
+
+#### `maizehost queues purge`
+
+```sh
+maizehost queues purge orders --yes
+```
+
+Deletes every waiting message (held ones stay). It can't be undone, so `--yes` is required. Once a minute at most.
+
+#### `maizehost queues delete`
+
+```sh
+maizehost queues delete orders --yes
+```
+
+Deletes the queue, its holding queue and every message. Refused while a function runs on it.
+
+### `maizehost domains`
+
+Serve one of your APIs, or an HTTP function, on a domain you own: one DNS record, and a certificate we make and
+renew. See [Custom domains](domains.md) for the record, how long it takes and what to do when it fails. Each command takes `--json`, which prints the API's answer as
+it is.
+
+#### `maizehost domains add`
+
+```sh
+maizehost domains add api.example.com --api shop          # an API, by slug (its production address)
+maizehost domains add hooks.example.com --function hook   # an HTTP function, by name (the whole path is the function's)
+```
+
+Prints the DNS record to add at your DNS host:
+
+```
+✓ Added api.example.com (API shop) · PENDING_DNS (waiting for the domain to point at MaizeHost)
+
+Add this DNS record at your DNS host:
+  TYPE   NAME             VALUE                     WHY
+  CNAME  api.example.com  domains.fn.maizehost.com  points the domain at Maizehost
+```
+
+For a bare domain (`example.com`) it adds a note: use your DNS host's ALIAS, ANAME or CNAME-flattening record.
+
+Give exactly one of `--api` and `--function`. On this command `--api` takes the API's slug; `--api https://…` is
+still the API address, as on every command. A workspace can have 5 domains.
+
+#### `maizehost domains list`
+
+```sh
+maizehost domains list
+```
+
+```
+DOMAIN             STATUS   SERVES         URL
+api.example.com    ACTIVE   API shop       https://api.example.com
+hooks.example.com  FAILED   function hook  https://hooks.example.com
+```
+
+#### `maizehost domains show`
+
+```sh
+maizehost domains show api.example.com
+```
+
+Its status (`PENDING_DNS`, `ISSUING`, `ACTIVE` or `FAILED`), what it serves, when we last checked, until when its
+certificate runs (it renews by itself), why it failed if it did, and the DNS record to add.
+
+#### `maizehost domains remove`
+
+```sh
+maizehost domains remove api.example.com --yes
+```
+
+It stops answering within a minute. `--yes` is required. Remove its DNS record at your DNS host afterwards.
+
 ### `maizehost version`
 
 ```sh
@@ -369,14 +707,25 @@ Each command needs the token to have a scope:
 
 | Command | Scope |
 |---|---|
-| `login`, `functions list`, `functions show`, `versions` | `functions:read` |
+| `login`, `functions list`, `functions show`, `versions`, `metrics` | `functions:read` |
+
+| `login`, `functions list`, `functions show`, `versions`, `secrets list` | `functions:read` |
 | `apis list`, `apis show`, `apis keys <slug>`, `apis usage` | `functions:read` |
-| `deploy` (the function and its APIs), `rollback`, `delete` | `functions:deploy` |
+| `deploy` (the function and its APIs), `rollback`, `delete`, `secrets set`, `secrets delete` | `functions:deploy` |
+| `deploy` of a `maizehost.yaml` with `secrets:` (to check they're set) | `functions:read` as well |
 | `apis delete`, `apis keys create`, `apis keys revoke` | `functions:deploy` |
+| `alerts list` | `functions:read` |
+| `alerts create`, `alerts delete`, `alerts test` | `functions:deploy` |
+| `queues list`, `queues show` | `functions:read` |
+| `queues create`, `queues delete`, `queues redrive`, `queues purge`, `deploy` of a file with `queues:` | `functions:deploy` |
+| `queues send` | `functions:invoke` |
+
+| `domains list`, `domains show` | `functions:read` |
+| `domains add`, `domains remove` | `functions:deploy` |
 | `invoke` | `functions:invoke` |
 | `logs` | `functions:logs` |
 
 A token without the scope gets a clear refusal, e.g. "This token can't deploy. It needs the functions:deploy scope."
 
 For a pipeline that only deploys, `functions:deploy` is enough, APIs included. Add `functions:read` if the same token
-also lists or checks functions or APIs.
+also lists or checks functions or APIs, or if `maizehost.yaml` lists `secrets:` (deploy reads their names first).

@@ -53,6 +53,25 @@ func TestTimeoutInPlainWords(t *testing.T) {
 	}
 }
 
+func TestOnceSendsAKeyOnWritesOnlyAndLeavesTheClientAlone(t *testing.T) {
+	got := map[string]string{}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got[r.Method] = r.Header.Get(IdempotencyHeader) }))
+	defer s.Close()
+	c := &Client{Base: s.URL + "/v1"}
+	once := c.Once()
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
+		if _, _, err := once.Do(context.Background(), m, "/x", nil, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got[http.MethodPost] == "" || got[http.MethodPost] != got[http.MethodPut] || got[http.MethodGet] != "" || got[http.MethodDelete] != "" {
+		t.Fatalf("headers %v", got)
+	}
+	if c.IdempotencyKey != "" || c.Once().IdempotencyKey == once.IdempotencyKey {
+		t.Fatal("Once changed the client, or gave the same key twice")
+	}
+}
+
 func TestUnknownHost(t *testing.T) {
 	c := &Client{Base: "http://no-such-host.invalid/v1", HTTP: &http.Client{Timeout: 5 * time.Second}}
 	_, _, err := c.Do(context.Background(), http.MethodGet, "/functions", nil, nil, "")

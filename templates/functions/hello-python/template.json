@@ -1,0 +1,11 @@
+{
+  "id": "hello-python",
+  "name": "Hello world (Python)",
+  "description": "Answers every request with a little JSON that names the path it was called on. A good first function.",
+  "runtime": "python3.12",
+  "runtimeName": "Python 3.12",
+  "handler": "main.handler",
+  "trigger": "http",
+  "access": "public",
+  "files": ["main.py", "maizehost.yaml"]
+}

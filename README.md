@@ -6,6 +6,7 @@ The Maizehost command line: deploy and manage your Maizehost functions from your
 curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
 maizehost login --token mzh_…      # an access token from the console: Settings → Access tokens
 maizehost init --runtime nodejs20  # writes maizehost.yaml and a hello handler
+                                   # (or: maizehost templates, then maizehost init --template webhook-node)
 maizehost deploy                   # ✓ my-function version 1 is live · https://fn.maizehost.com/…
 ```
 
@@ -29,9 +30,14 @@ Templates for GitLab CI, Bitbucket Pipelines and Azure Pipelines are in [`templa
 - [`maizehost.yaml` reference](docs/maizehost-yaml.md)
 - [CLI reference](docs/cli.md)
 - [APIs: one address for many functions](docs/apis.md)
+- [Queues: work your functions do later](docs/queues.md)
+- [Custom domains: your own address](docs/domains.md)
 - [CI and pipelines](docs/ci.md)
 - [The API](docs/api.md) (`https://api.maizehost.com/v1`)
+- [Alerts: errors, error rate, run time and throttled runs](docs/api.md#alerts)
 - [Versions and rollback](docs/versions.md)
+- [Private networks: reach your servers from a function](docs/maizehost-yaml.md#private-networks)
+- [Templates: hello world, webhooks, scheduled jobs, queue workers](docs/cli.md#maizehost-templates)
 - [Limits](docs/limits.md)
 
 ## Building from source

@@ -1,0 +1,10 @@
+# maizehost.yaml for the Hello world template. Deploy it with: maizehost deploy
+function: hello-node
+runtime: nodejs20
+handler: index.handler       # the file index.js, its exported function handler
+timeout: 10                  # seconds
+
+trigger:
+  http: { public: true }     # anyone on the internet can call its address
+
+exclude: [".env*", "*.zip"]

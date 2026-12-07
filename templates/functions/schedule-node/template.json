@@ -1,0 +1,11 @@
+{
+  "id": "schedule-node",
+  "name": "Scheduled job (Node.js)",
+  "description": "Runs on a timer (every hour to start with) and writes a line to its logs. Put your regular work where the comment says.",
+  "runtime": "nodejs20",
+  "runtimeName": "Node.js 20",
+  "handler": "index.handler",
+  "trigger": "schedule",
+  "schedule": { "every": 1, "unit": "hours" },
+  "files": ["index.js", "maizehost.yaml"]
+}

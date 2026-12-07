@@ -1,6 +1,7 @@
 // Package manifest reads and checks maizehost.yaml, the file in a customer's repo that describes one function: its
-// name, runtime, handler, size, timeout, trigger, settings (env) and which files make up its code; and the APIs
-// (apis:) that put functions behind one address. A file may describe only APIs.
+// name, runtime, handler, size, timeout, architecture, trigger, settings (env), the secrets it needs (names only) and
+// which files make up its code; the APIs (apis:) that put functions behind one address; and the queues (queues:) its
+// code sends messages to. A file may describe only APIs and queues.
 //
 // Every problem names the key and its line ("maizehost.yaml line 4: timeout must be a number of seconds"), and keys
 // we don't know are refused, so a typo never deploys silently with a default.
@@ -37,20 +38,40 @@ type Manifest struct {
 	Timeout  *int // seconds
 	Region   string
 	Trigger  Trigger
+	// Architecture is "x86", "arm" or "" (the API's default: x86).
+	Architecture string
 	// Env is nil when the file has no env key; an empty map means "remove them all".
-	Env     map[string]string
+	Env map[string]string
+	// Secrets are the names of the secrets the function needs, in file order: their values are never in the file.
+	// Deploy checks each is set before it changes anything.
+	Secrets []string
 	Include []string
 	Exclude []string
+	// Network is the workspace network the function joins (network:); nil when the file has no network key.
+	// LeaveNetwork is true for network: null, which takes the function out of the network it's in.
+	Network      *Network
+	LeaveNetwork bool
 
 	// APIs are the file's apis:, in file order; nil when it has none.
 	APIs []API
+	// Queues are the file's queues:, in file order; nil when it has none. Deploy makes them match before the function.
+	Queues []Queue
+}
+
+// Network is one of the workspace's networks, by name, and which of its subnets the function goes in: Subnets is
+// "private" (the API's default when both are empty) or "public", or SubnetIDs names them.
+type Network struct {
+	Name      string
+	Subnets   string
+	SubnetIDs []string
 }
 
 // Trigger is how the function is started. Kind is "" when the file has no trigger (the API's default: http).
 type Trigger struct {
-	Kind     string // "http" or "schedule"
+	Kind     string // "http", "schedule" or "queue"
 	Access   string // for http: "public", "private" or "" (the API's default: private)
 	Schedule *Schedule
+	Queue    *QueueTrigger // for queue: the queue it handles messages from
 }
 
 // Schedule is our schedule form, as the console and the API take it: every+unit, daily (+timezone), or cron.
@@ -90,12 +111,13 @@ func (ps Problems) Error() string {
 var (
 	nameRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	envNameRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	secretRe   = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 	dailyRe    = regexp.MustCompile(`^([01]?[0-9]|2[0-3]):[0-5][0-9]$`)
 	yamlLineRe = regexp.MustCompile(`^yaml: line (\d+): (.*)$`)
 )
 
 // The keys a maizehost.yaml can have, in the order the docs list them.
-var topKeys = []string{"function", "runtime", "handler", "size", "memory", "timeout", "region", "trigger", "env", "include", "exclude", "apis"}
+var topKeys = []string{"function", "runtime", "handler", "size", "memory", "timeout", "architecture", "region", "network", "trigger", "env", "secrets", "include", "exclude", "apis", "queues"}
 
 // Load reads and checks the file at file.
 func Load(file string) (*Manifest, error) {
@@ -187,12 +209,12 @@ func (p *parser) pairs(n *yaml.Node, where string, each func(key string, k, v *y
 }
 
 func (p *parser) top(root *yaml.Node, m *Manifest) {
-	var sizeLine, memoryLine, apisLine int
-	var apisFine bool
+	var sizeLine, memoryLine, apisLine, queuesLine, envLine, secretsLine int
+	var apisFine, queuesFine bool
 	functionKeys := map[string]int{} // the keys that describe the function, and their lines: they need function
 	p.pairs(root, "", func(key string, k, v *yaml.Node) {
 		switch key {
-		case "runtime", "handler", "size", "memory", "timeout", "region", "trigger", "env", "include", "exclude":
+		case "runtime", "handler", "size", "memory", "timeout", "architecture", "region", "network", "trigger", "env", "secrets", "include", "exclude":
 			functionKeys[key] = k.Line
 		}
 		switch key {
@@ -220,8 +242,18 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 			m.Region, _ = p.text(k, v, "region must be a region code from the console's region list")
 		case "trigger":
 			p.trigger(v, &m.Trigger)
+		case "architecture":
+			if s, ok := p.text(k, v, "architecture must be x86 or arm"); ok {
+				switch strings.ToLower(s) {
+				case "x86", "arm":
+					m.Architecture = strings.ToLower(s)
+				default:
+					p.add(v.Line, "architecture must be x86 or arm")
+				}
+			}
 		case "env":
 			m.Env = p.env(v)
+			envLine = k.Line
 		case "include":
 			m.Include = p.patterns(v, "include")
 		case "exclude":
@@ -232,7 +264,15 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 			m.APIs = p.apis(v)
 			apisFine = len(p.problems) == before
 		case "secrets":
-			p.add(k.Line, "Secrets aren't available yet. Use env for now.")
+			m.Secrets = p.secrets(v)
+			secretsLine = k.Line
+		case "network":
+			p.network(k, v, m)
+		case "queues":
+			queuesLine = k.Line
+			before := len(p.problems)
+			m.Queues = p.queues(v)
+			queuesFine = len(p.problems) == before
 		default:
 			p.unknown(k, key, "", topKeys)
 		}
@@ -240,17 +280,26 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 	if sizeLine > 0 && memoryLine > 0 {
 		p.add(max(sizeLine, memoryLine), "give size or memory, not both")
 	}
+	for _, name := range m.Secrets {
+		if _, both := m.Env[name]; both {
+			p.add(max(envLine, secretsLine), "%s is in both env and secrets: a name is a plain setting or a secret, not both", name)
+		}
+	}
 	switch {
 	case m.Function != "" || p.hasProblemAbout("function"):
-	case apisLine == 0:
-		p.add(0, "function is required: the function's name, e.g. function: orders-webhook (or describe only APIs with apis:)")
+	case apisLine == 0 && queuesLine == 0:
+		p.add(0, "function is required: the function's name, e.g. function: orders-webhook (or describe only APIs with apis: or queues with queues:)")
 	default:
-		// A file of APIs only: nothing about a function, and every route names its function.
+		// A file of APIs and queues only: nothing about a function, and every route names its function.
 		for key, line := range functionKeys {
 			p.add(line, "%s describes a function, but the file has no function: add function: <name>, or take %s out", key, key)
 		}
-		if len(m.APIs) == 0 && apisFine {
+		switch {
+		case len(m.APIs) > 0 || len(m.Queues) > 0:
+		case queuesLine == 0 && apisFine:
 			p.add(apisLine, "apis lists no APIs and the file has no function: there's nothing to deploy")
+		case (apisLine == 0 || apisFine) && queuesFine:
+			p.add(max(apisLine, queuesLine), "the file has no function, and lists no APIs or queues: there's nothing to deploy")
 		}
 	}
 	p.routeFunctions(m)
@@ -306,7 +355,7 @@ func (p *parser) boolean(v *yaml.Node, msg string) (bool, bool) {
 	return b, true
 }
 
-const triggerForms = "trigger must be one of: http: { public: true }, http: { apiKey: true }, schedule: { every: 5, unit: minutes }, schedule: { cron: \"0 9 * * 1-5\" }"
+const triggerForms = "trigger must be one of: http: { public: true }, http: { apiKey: true }, schedule: { every: 5, unit: minutes }, schedule: { cron: \"0 9 * * 1-5\" }, queue: { name: orders }"
 
 func (p *parser) trigger(v *yaml.Node, t *Trigger) {
 	if v.Kind != yaml.MappingNode || len(v.Content) == 0 {
@@ -314,7 +363,7 @@ func (p *parser) trigger(v *yaml.Node, t *Trigger) {
 		return
 	}
 	if len(v.Content) > 2 {
-		p.add(resolve(v.Content[2]).Line, "trigger takes exactly one of http or schedule")
+		p.add(resolve(v.Content[2]).Line, "trigger takes exactly one of http, schedule or queue")
 		return
 	}
 	p.pairs(v, "trigger.", func(key string, k, val *yaml.Node) {
@@ -325,8 +374,11 @@ func (p *parser) trigger(v *yaml.Node, t *Trigger) {
 		case "schedule":
 			t.Kind = "schedule"
 			t.Schedule = p.schedule(k, val)
+		case "queue":
+			t.Kind = "queue"
+			t.Queue = p.queueTrigger(k, val)
 		default:
-			p.unknown(k, key, "trigger.", []string{"http", "schedule"})
+			p.unknown(k, key, "trigger.", []string{"http", "schedule", "queue"})
 		}
 	})
 }
@@ -450,6 +502,89 @@ func (p *parser) env(v *yaml.Node) map[string]string {
 		env[key] = val.Value
 	})
 	return env
+}
+
+// secrets is the list of secret names the function needs: [STRIPE_KEY, DB_URL]. Values never go in the file.
+func (p *parser) secrets(v *yaml.Node) []string {
+	const form = "secrets must be a list of names, e.g. [STRIPE_KEY, DB_URL]. Set their values with maizehost secrets set"
+	if v.Kind != yaml.SequenceNode {
+		if v.Kind == yaml.MappingNode {
+			p.add(v.Line, "secrets lists names only, e.g. [STRIPE_KEY]: never put a secret's value in this file. Set it with maizehost secrets set")
+			return nil
+		}
+		p.add(v.Line, "%s", form)
+		return nil
+	}
+	out := []string{}
+	seen := map[string]int{}
+	for _, it := range v.Content {
+		it = resolve(it)
+		if it.Kind != yaml.ScalarNode || isNull(it) || strings.TrimSpace(it.Value) == "" {
+			p.add(it.Line, "%s", form)
+			continue
+		}
+		name := strings.TrimSpace(it.Value)
+		if !secretRe.MatchString(name) {
+			p.add(it.Line, "secrets lists names: capital letters, digits and _, not starting with a digit, at most 64 characters, e.g. STRIPE_KEY (the entry is not shown, in case it is a value)")
+			continue
+		}
+		if first, ok := seen[name]; ok {
+			p.add(it.Line, "secrets: %s is given twice (first on line %d)", name, first)
+			continue
+		}
+		seen[name] = it.Line
+		out = append(out, name)
+	}
+	return out
+}
+
+const subnetsForm = "network.subnets must be private, public or a list of the network's subnet ids"
+
+// network is network: { name: main, subnets: private }, or network: null to leave the network the function is in.
+func (p *parser) network(k, v *yaml.Node, m *Manifest) {
+	if isNull(v) {
+		m.LeaveNetwork = true
+		return
+	}
+	if v.Kind != yaml.MappingNode {
+		p.add(lineOf(k, v), "network must be { name: <network>, subnets: private }, or null to leave the network")
+		return
+	}
+	n := &Network{}
+	before := len(p.problems)
+	p.pairs(v, "network.", func(key string, kk, val *yaml.Node) {
+		switch key {
+		case "name":
+			n.Name, _ = p.text(kk, val, "network.name must be one of your networks' names, e.g. main")
+		case "subnets":
+			switch {
+			case val.Kind == yaml.ScalarNode && !isNull(val):
+				s := strings.ToLower(strings.TrimSpace(val.Value))
+				if s != "private" && s != "public" {
+					p.add(val.Line, "%s", subnetsForm)
+					return
+				}
+				n.Subnets = s
+			case val.Kind == yaml.SequenceNode && len(val.Content) > 0:
+				for _, it := range val.Content {
+					it = resolve(it)
+					if it.Kind != yaml.ScalarNode || isNull(it) || strings.TrimSpace(it.Value) == "" {
+						p.add(it.Line, "%s", subnetsForm)
+						continue
+					}
+					n.SubnetIDs = append(n.SubnetIDs, strings.TrimSpace(it.Value))
+				}
+			default:
+				p.add(lineOf(kk, val), "%s", subnetsForm)
+			}
+		default:
+			p.unknown(kk, key, "network.", []string{"name", "subnets"})
+		}
+	})
+	if n.Name == "" && len(p.problems) == before {
+		p.add(k.Line, "network needs name: the network's name, e.g. network: { name: main, subnets: private }")
+	}
+	m.Network = n
 }
 
 func (p *parser) patterns(v *yaml.Node, key string) []string {

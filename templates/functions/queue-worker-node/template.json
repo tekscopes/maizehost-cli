@@ -1,0 +1,11 @@
+{
+  "id": "queue-worker-node",
+  "name": "Queue worker (Node.js)",
+  "description": "Takes messages from one of your queues in batches and logs each one. A message whose body is \"fail\" shows how failed messages are tried again.",
+  "runtime": "nodejs20",
+  "runtimeName": "Node.js 20",
+  "handler": "index.handler",
+  "trigger": "queue",
+  "queue": { "name": "jobs", "batchSize": 10 },
+  "files": ["index.js", "maizehost.yaml"]
+}

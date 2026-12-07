@@ -10,8 +10,8 @@ You'll make an access token, install the `maizehost` CLI, write a tiny function 
 
    | Scope | Lets the token |
    |---|---|
-   | `functions:read` | list functions, read their details, versions and deploys |
-   | `functions:deploy` | upload code, deploy, roll back, change settings, delete |
+   | `functions:read` | list functions, read their details, versions, deploys and secrets' names |
+   | `functions:deploy` | upload code, deploy, roll back, change settings and secrets, delete |
    | `functions:invoke` | run a function |
    | `functions:logs` | read a function's logs |
 
@@ -80,6 +80,10 @@ exports.handler = async (event) => {
 
 Prefer Python? Use `maizehost init --runtime python3.12 --name hello`.
 
+Rather start from something that does more? `maizehost templates` lists the built-in templates (a webhook receiver
+that checks signatures, a scheduled job, a queue worker), and `maizehost init --template webhook-node --name hooks`
+writes one into the folder, ready to deploy.
+
 ## 5. Deploy
 
 ```sh
@@ -130,7 +134,9 @@ Change `index.js`, commit, and run `maizehost deploy` again: you'll get version 
 - [maizehost.yaml reference](maizehost-yaml.md): every setting
 - [CLI reference](cli.md): every command
 - [APIs](apis.md): put several functions behind one address, with routes, keys and sign-in tokens
+- [Queues](queues.md): hand work to a function that handles it in the background
 - [Deploy from CI](ci.md): GitHub Actions, GitLab, Bitbucket, Azure Pipelines
 - [Versions and rollback](versions.md)
+- [Private networks](maizehost-yaml.md#private-networks): let a function reach your servers' private addresses
 - [Limits](limits.md)
 - [The API](api.md), if you'd rather call it yourself

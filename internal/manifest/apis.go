@@ -90,7 +90,8 @@ var (
 	versionRe = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 
 	reservedSlugs = map[string]bool{"www": true, "api": true, "app": true, "admin": true, "console": true, "docs": true,
-		"status": true, "mail": true, "fn": true, "staging": true, "test": true, "internal": true, "maizehost": true}
+		"status": true, "mail": true, "fn": true, "staging": true, "test": true, "internal": true, "maizehost": true,
+		"domains": true}
 )
 
 const (

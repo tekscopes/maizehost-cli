@@ -10,7 +10,8 @@ The full, commented files are in [`templates/`](../templates/).
 1. **Commit a `maizehost.yaml`** next to your function's code. `maizehost init` writes one. See
    [the reference](maizehost-yaml.md).
 2. **Make an access token for the pipeline.** In the console, go to **Settings → Access tokens** and create one with
-   the **functions:deploy** scope. Name it after the pipeline (e.g. "GitHub: orders-service") so you know what to
+   the **functions:deploy** scope (and **functions:read** too if `maizehost.yaml` lists `secrets:`, so the deploy can
+   check they're set). Name it after the pipeline (e.g. "GitHub: orders-service") so you know what to
    revoke later. Copy it: it's shown only once.
 3. **Store the token in your platform's secret store** as `MAIZEHOST_TOKEN`. Never commit it.
 

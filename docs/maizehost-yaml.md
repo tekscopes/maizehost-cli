@@ -1,7 +1,7 @@
 # maizehost.yaml reference
 
 `maizehost.yaml` describes one function: its name, how it runs and which files are its code. It can also describe
-[APIs](#apis) that put functions behind one address. Keep it in your repository, next to the code.
+[APIs](#apis) that put functions behind one address, and the [queues](#queues) your code sends messages to. Keep it in your repository, next to the code.
 `maizehost deploy` and the GitHub Action read it.
 
 `maizehost init` writes one with comments. A full example:
@@ -12,11 +12,13 @@ runtime: nodejs20               # or "Node.js 20"
 handler: index.handler
 size: small                     # or memory: 256 (not both)
 timeout: 30                     # seconds
+architecture: arm               # or x86 (the default)
 trigger:
   http: { public: true }
 env:
   NODE_ENV: production
   LOG_LEVEL: info
+secrets: [STRIPE_KEY]           # names only: set the value with maizehost secrets set
 include: [dist/**, package.json, node_modules/**]
 exclude: ["*.zip", .env*]
 ```
@@ -25,18 +27,22 @@ exclude: ["*.zip", .env*]
 
 | Key | Required | Example | What it is |
 |---|---|---|---|
-| [`function`](#function) | unless the file has only `apis` | `orders-webhook` | The function's name. |
+| [`function`](#function) | unless the file has only `apis` and `queues` | `orders-webhook` | The function's name. |
 | [`runtime`](#runtime) | first deploy | `nodejs20` | The language and version it runs on. |
 | [`handler`](#handler) | first deploy | `index.handler` | The code it calls on each request or run. |
 | [`size`](#size-and-memory) | no | `small` | A size from the list. Sets the memory. |
 | [`memory`](#size-and-memory) | no | `256` | Memory in MB, instead of a size. |
 | [`timeout`](#timeout) | no | `30` | Seconds a run may take. |
+| [`architecture`](#architecture) | no | `arm` | The processor: `x86` (the default) or `arm`, about 20% cheaper. |
 | [`region`](#region) | no | | Where the function runs. First deploy only. |
-| [`trigger`](#trigger) | no | `http: { public: true }` | What runs it: HTTP requests or a schedule. |
+| [`network`](#network) | no | `{ name: main, subnets: private }` | One of your private networks to join; `null` leaves it. |
+| [`trigger`](#trigger) | no | `http: { public: true }` | What runs it: HTTP requests, a schedule or a queue's messages. |
 | [`env`](#env) | no | `NODE_ENV: production` | Its settings (environment variables). |
+| [`secrets`](#secrets) | no | `[STRIPE_KEY, DB_URL]` | The secrets it needs, by name. Values never go in the file. |
 | [`include`](#include-and-exclude) | no | `[dist/**, package.json]` | The files that make up the code. |
 | [`exclude`](#include-and-exclude) | no | `[.env*]` | Files to leave out. |
 | [`apis`](#apis) | no | `shop: { routes: … }` | APIs: one address, with routes to functions. |
+| [`queues`](#queues) | no | `orders: { maxReceives: 5 }` | Queues, made or changed before the function. |
 
 "First deploy" means the key is needed to **make** the function. After that, leave a key out to keep what the
 function has, or change it to change the function.
@@ -115,6 +121,16 @@ function can have is 3008 MB unless your workspace's limit says otherwise (see [
 How many seconds one run may take before it's stopped. A whole number. A new function gets 30 seconds. The most is
 300 seconds unless your workspace's limit says otherwise.
 
+### `architecture`
+
+The processor the function runs on: `x86` (the default) or `arm`. Run time on `arm` costs about 20% less than on
+`x86`; requests cost the same. Most Node.js and Python code runs on either without changes. Code with compiled parts
+(native modules, binary packages) must be built for the processor it runs on.
+
+Changing it on a function that exists deploys its code again with the change, as a new version, so the code you deploy
+must be built for the new processor. `maizehost functions show` and `maizehost versions` show what each runs on.
+Leave it out to keep what the function has (`x86` for a new one).
+
 ### `region`
 
 Where a new function runs: a region's code from the console's region list. Leave it out to use your workspace's
@@ -122,6 +138,55 @@ default region.
 
 The region is only used when the function is **made**. Changing it later has no effect. To move a function, delete
 it and deploy it again.
+
+### `network`
+
+```yaml
+network:
+  name: main          # one of your networks, in the function's region
+  subnets: private    # private (the default), public, or a list of the network's subnet ids
+```
+
+Puts the function in one of your private networks, so it can reach your servers, databases and apps there by their
+private addresses. Leave `network` out to keep what the function has; `network: null` takes it out of the network.
+See [Private networks](#private-networks).
+
+## Private networks
+
+A function normally runs outside your networks: it reaches the internet, but not your servers' private addresses. To
+reach them, have it join the network they're in:
+
+```yaml
+function: orders-api
+runtime: nodejs20
+handler: index.handler
+network: { name: main, subnets: private }
+```
+
+- **Which network.** One of your workspace's networks (Networks in the console), by name, in the same region as
+  the function. Two networks with the same name? Use the API with the network's id instead.
+- **Which subnets.** `private` puts the function in every private subnet of the network, `public` in every public
+  one, or list the subnets' ids: `subnets: [6f1c…, 9a2e…]`. Two or more subnets in different zones keep it running if
+  one zone has trouble.
+- **Its firewall.** The function gets a firewall group of its own in the network: it can reach anything, and nothing
+  can reach it (nothing needs to: it's started by its trigger). For your servers to accept it, allow the network's
+  address range (or the function's subnets) in their security groups. With the API you can give the function your
+  own security groups instead (`securityGroupIds`).
+- **The internet.** From inside a network, a function reaches the internet only through the network's **internet
+  gateway**, and only from private subnets. Without one it reaches your servers but not the internet, and
+  `maizehost functions show` and the console say so:
+
+  > This function can reach your servers but not the internet. Add an internet gateway to the network to change that.
+
+  The internet gateway is priced by the hour and by the data that goes through it; turn it on for the network in
+  the console. Functions in public subnets never reach the internet, gateway or not.
+- **Versions.** Joining a network, moving to other subnets and leaving are each a new
+  [version](versions.md), like any other settings change. A rollback runs the older version in the network it was
+  made with; the function's details keep showing the network it was last deployed with until you deploy again.
+- **Deleting.** A network or subnet that a function is in can't be deleted. Take the function out first
+  (`network: null` and deploy) or delete it. After a function leaves, its place in the network can take some minutes
+  to be cleared up, so deleting the network straight away may need a second try.
+- **Leaving.** `network: null` and deploy. Its own firewall group goes with it.
 
 ### `trigger`
 
@@ -170,10 +235,30 @@ trigger:
   ranges (`1-5`), lists (`1,3,5`) and steps (`*/15`) work, but not steps in the day of week. Set either the day of
   month or the day of week to `*`, not both to something else.
 
+**A queue's messages.** The function has no address; it's run with batches of messages from a queue (see
+[Queues](queues.md)):
+
+```yaml
+trigger:
+  queue: { name: orders, batchSize: 10, maxWaitSec: 0 }
+```
+
+```yaml
+trigger:
+  queue: orders                                    # the same, with the defaults
+```
+
+- `name` is the queue's name. It must exist when the function is deployed: list it under [`queues`](#queues) (made
+  first) or make it before. It's in the function's region.
+- `batchSize` (1 to 10, default 10) is the most messages one run gets; `maxWaitSec` (0 to 20, default 0) is how long
+  to wait to fill a batch.
+- The queue's visibility timeout must be at least the function's `timeout`.
+
 If you leave `trigger` out, a new function is an HTTP function with a **private** address.
 
-You can change a schedule at any time. You **can't** change a function from HTTP to schedule (or back), or from
-public to private (or back), once it's made. To do that, delete the function and deploy it again.
+You can change a schedule, or a queue function's queue, `batchSize` and `maxWaitSec`, at any time. You **can't**
+change a function from HTTP to schedule or queue (or back), or from public to private (or back), once it's made. To
+do that, delete the function and deploy it again.
 
 ### `env`
 
@@ -194,8 +279,39 @@ env:
 
 Every change to `env` makes a new version.
 
-**Don't put passwords or keys in `maizehost.yaml`**: it's in your repository. Until secrets arrive (see below), set
-sensitive values in the console instead and leave `env` out of the file.
+**Don't put passwords or keys in `maizehost.yaml`**: it's in your repository. Make them [secrets](#secrets) instead.
+`env` replaces the plain settings only: the function's secrets are always kept. A name can't be both: a secret's name
+in `env` is refused.
+
+### `secrets`
+
+The names of the secrets the function needs. A **secret** is a setting whose value is never shown again: the function
+reads it like any other setting (for example `process.env.STRIPE_KEY`), but no answer, version, log or output of the
+CLI holds its value. The file holds names only:
+
+```yaml
+secrets: [STRIPE_KEY, DB_URL]
+```
+
+Set each value once, from your machine or your pipeline's secret store (it's never an argument, so it stays out of
+your shell history):
+
+```sh
+printf '%s' "$STRIPE_KEY" | maizehost secrets set orders-webhook STRIPE_KEY
+```
+
+- Before it changes anything, `maizehost deploy` checks each name is set on the function, and stops at the first one
+  that isn't: `✗ STRIPE_KEY isn't set. Run: maizehost secrets set orders-webhook STRIPE_KEY`.
+- A function that doesn't exist yet can't hold secrets. Its first deploy goes ahead and lists the secrets still to
+  set (`secretsToSet` with `--json`); set them, and the next deploy checks them.
+- `--dry-run` checks the names but doesn't ask whether they're set.
+- Names: capital letters, digits and `_`, not starting with a digit, at most 64 characters. Values: at most 4 KB.
+  A function's settings and secrets together can be at most 4 KB, and count together towards its 50 settings.
+- Setting or deleting a secret makes a new version, shown in the deploy history as "secret STRIPE_KEY set" or
+  "secret STRIPE_KEY removed" (never the value). After a rollback, the next change keeps today's secrets (see [Versions](versions.md)).
+- A secret's value of 4 characters or more is shown as `****` in a test run's answer and in the logs.
+
+See [Secrets](cli.md#maizehost-secrets) in the CLI reference.
 
 ### `include` and `exclude`
 
@@ -309,10 +425,30 @@ Problems are named by their line, like everything else in the file:
 
 `maizehost deploy --dry-run` checks the block and prints what each API would be, without changing anything.
 
-## Coming later
+### `queues`
 
-- **`secrets`** (values you set once with `maizehost secrets set`, never in the file) isn't available yet. A
-  `secrets:` key is refused with "Secrets aren't available yet. Use env for now."
+Queues the workspace should have. `maizehost deploy` makes each one that doesn't exist, and changes each one that
+does to match the file, **before** the function, in the file's order. The guide is [Queues](queues.md).
+
+```yaml
+function: orders-worker
+# … the function as above …
+trigger:
+  queue: { name: orders }
+
+queues:
+  orders:                       # the queue's name: 1 to 64 lowercase letters, digits, - or _
+    visibilityTimeout: 90       # seconds a message being handled is hidden (0 to 43200, default 30)
+    retentionHours: 96          # hours an unhandled message is kept (1 to 336, default 96)
+    maxReceives: 5              # failed tries before a message is held (1 to 50, default 5)
+  audit: {}                     # the defaults
+```
+
+- A setting left out keeps the queue's value (a new queue gets the default).
+- Leaving a queue out of the file doesn't delete it. Delete it with `maizehost queues delete <name> --yes`.
+- A new queue is made in the file's `region`, or the workspace's.
+- A file may have only `queues:` (and `apis:`), with no function.
+- `maizehost deploy --only queues` applies only the queues; `--dry-run` prints what each would be.
 
 ## More than one function
 

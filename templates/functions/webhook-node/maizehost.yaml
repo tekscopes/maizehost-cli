@@ -1,0 +1,12 @@
+# maizehost.yaml for the Webhook receiver template. Deploy it with: maizehost deploy
+function: webhook-node
+runtime: nodejs20
+handler: index.handler       # the file index.js, its exported function handler
+timeout: 10                  # seconds
+
+trigger:
+  http: { public: true }     # the other service calls this address; the signature keeps strangers out
+
+# secrets: [WEBHOOK_SECRET]  # to check signatures: set it once with maizehost secrets set webhook-node WEBHOOK_SECRET
+
+exclude: [".env*", "*.zip"]

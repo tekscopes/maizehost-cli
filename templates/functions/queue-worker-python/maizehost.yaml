@@ -1,0 +1,10 @@
+# maizehost.yaml for the Queue worker template. Deploy it with: maizehost deploy
+function: queue-worker-python
+runtime: python3.12
+handler: main.handler        # the file main.py, its function handler
+timeout: 30                  # seconds
+
+trigger:
+  queue: { name: jobs, batchSize: 10 }   # one of your queues: maizehost queues create jobs
+
+exclude: [".env*", "*.zip", "__pycache__/**"]

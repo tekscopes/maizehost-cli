@@ -148,7 +148,7 @@ func TestDeployOnly(t *testing.T) {
 		t.Fatalf("requests %v stdout %q", reqs, h.stdout.String())
 	}
 	h.wantExit(h.run("deploy", "--only", "everything"), exitUsage)
-	if !strings.Contains(h.stderr.String(), "--only is function or apis") {
+	if !strings.Contains(h.stderr.String(), "--only is function, apis or queues") {
 		t.Fatalf("stderr %q", h.stderr.String())
 	}
 	h.write("maizehost.yaml", ordersYAML)

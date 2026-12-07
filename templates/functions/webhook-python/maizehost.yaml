@@ -1,0 +1,12 @@
+# maizehost.yaml for the Webhook receiver template. Deploy it with: maizehost deploy
+function: webhook-python
+runtime: python3.12
+handler: main.handler        # the file main.py, its function handler
+timeout: 10                  # seconds
+
+trigger:
+  http: { public: true }     # the other service calls this address; the signature keeps strangers out
+
+# secrets: [WEBHOOK_SECRET]  # to check signatures: set it once with maizehost secrets set webhook-python WEBHOOK_SECRET
+
+exclude: [".env*", "*.zip", "__pycache__/**"]

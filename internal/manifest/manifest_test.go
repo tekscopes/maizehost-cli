@@ -102,8 +102,48 @@ func TestUnknownKeys(t *testing.T) {
 	wantProblem(t, "function: x\ntrigger:\n  htp: {}\n", "line 3: unknown key trigger.htp (did you mean trigger.http?)")
 }
 
-func TestSecretsRefused(t *testing.T) {
-	wantProblem(t, "function: x\nsecrets: [STRIPE_KEY]\n", "line 2: Secrets aren't available yet. Use env for now.")
+// Secrets (6 Dec 2026): names the function needs, never values; checked like every other key.
+func TestSecrets(t *testing.T) {
+	m, ps := parse(t, "function: x\nsecrets: [STRIPE_KEY, DB_URL]\nenv:\n  MODE: live\n")
+	if ps != nil || strings.Join(m.Secrets, ",") != "STRIPE_KEY,DB_URL" {
+		t.Fatalf("secrets %v %v", m, ps)
+	}
+	m, ps = parse(t, "function: x\nsecrets:\n  - STRIPE_KEY\n")
+	if ps != nil || len(m.Secrets) != 1 {
+		t.Fatalf("secrets as a block list: %v %v", m, ps)
+	}
+	m, ps = parse(t, "function: x\n")
+	if ps != nil || m.Secrets != nil {
+		t.Fatalf("no secrets key should be nil: %v", m.Secrets)
+	}
+	wantProblem(t, "function: x\nsecrets: STRIPE_KEY\n", "line 2: secrets must be a list of names")
+	wantProblem(t, "function: x\nsecrets:\n  STRIPE_KEY: fake_secret_abc\n", "never put a secret's value in this file")
+	wantProblem(t, "function: x\nsecrets: [stripe_key]\n", "line 2: secrets lists names: capital letters")
+	wantProblem(t, "function: x\nsecrets: [1KEY]\n", "secrets lists names")
+	// A value put there by mistake is never echoed back.
+	if _, ps := parse(t, "function: x\nsecrets: [fake_secret_abc123]\n"); ps == nil || strings.Contains(ps.Error(), "fake_secret_abc123") {
+		t.Fatalf("problems %v", ps)
+	}
+	wantProblem(t, "function: x\nsecrets: ["+strings.Repeat("A", 65)+"]\n", "at most 64 characters")
+	wantProblem(t, "function: x\nsecrets: [A, A]\n", "secrets: A is given twice")
+	wantProblem(t, "function: x\nenv:\n  DB_URL: x\nsecrets: [DB_URL]\n", "line 4: DB_URL is in both env and secrets")
+	wantProblem(t, "secrets: [A]\napis: []\n", "secrets describes a function")
+}
+
+func TestArchitecture(t *testing.T) {
+	for text, want := range map[string]string{"arm": "arm", "x86": "x86", "ARM": "arm"} {
+		m, ps := parse(t, "function: x\narchitecture: "+text+"\n")
+		if ps != nil || m.Architecture != want {
+			t.Fatalf("architecture %q: %v %v", text, m, ps)
+		}
+	}
+	m, _ := parse(t, "function: x\n")
+	if m.Architecture != "" {
+		t.Fatalf("default should be empty (the API's x86), got %q", m.Architecture)
+	}
+	wantProblem(t, "function: x\narchitecture: risc\n", "line 2: architecture must be x86 or arm")
+	wantProblem(t, "function: x\narchitecture: [arm]\n", "architecture must be x86 or arm")
+	wantProblem(t, "function: x\narchitectre: arm\n", "did you mean architecture?")
 }
 
 func TestRequiredAndName(t *testing.T) {
@@ -172,7 +212,7 @@ func TestTriggerForms(t *testing.T) {
 func TestTriggerProblems(t *testing.T) {
 	bad := map[string]string{
 		"trigger: http": "trigger must be one of",
-		"trigger:\n  http: { public: true }\n  schedule: { cron: \"* * * * *\" }": "line 4: trigger takes exactly one of http or schedule",
+		"trigger:\n  http: { public: true }\n  schedule: { cron: \"* * * * *\" }": "line 4: trigger takes exactly one of http, schedule or queue",
 		"trigger:\n  http: { public: true, apiKey: true }":                        "a public address needs no API key",
 		"trigger:\n  http: { public: yes please }":                                "trigger.http.public must be true or false",
 		"trigger:\n  http: public":                                                "trigger.http must be",
@@ -224,6 +264,36 @@ func TestLoad(t *testing.T) {
 	if err != nil || m.Dir != dir || m.File != p {
 		t.Fatalf("got %+v %v", m, err)
 	}
+}
+
+func TestNetwork(t *testing.T) {
+	m, ps := parse(t, "function: x\nnetwork: { name: main }\n")
+	if ps != nil || m.Network == nil || m.Network.Name != "main" || m.Network.Subnets != "" || m.LeaveNetwork {
+		t.Fatalf("got %+v %v", m, ps)
+	}
+	m, ps = parse(t, "function: x\nnetwork:\n  name: main\n  subnets: PUBLIC\n")
+	if ps != nil || m.Network.Subnets != "public" {
+		t.Fatalf("got %+v %v", m.Network, ps)
+	}
+	m, ps = parse(t, "function: x\nnetwork: { name: main, subnets: [a, b] }\n")
+	if ps != nil || strings.Join(m.Network.SubnetIDs, ",") != "a,b" || m.Network.Subnets != "" {
+		t.Fatalf("got %+v %v", m.Network, ps)
+	}
+	m, ps = parse(t, "function: x\nnetwork: null\n")
+	if ps != nil || m.Network != nil || !m.LeaveNetwork {
+		t.Fatalf("network: null should leave: %+v %v", m, ps)
+	}
+	m, ps = parse(t, "function: x\n")
+	if ps != nil || m.Network != nil || m.LeaveNetwork {
+		t.Fatalf("no network key is no change: %+v %v", m, ps)
+	}
+
+	wantProblem(t, "function: x\nnetwork: main\n", "line 2: network must be { name: <network>, subnets: private }, or null")
+	wantProblem(t, "function: x\nnetwork: { subnets: private }\n", "line 2: network needs name")
+	wantProblem(t, "function: x\nnetwork: { name: main, subnets: all }\n", "network.subnets must be private, public or a list")
+	wantProblem(t, "function: x\nnetwork: { name: main, subnets: [] }\n", "network.subnets must be private, public or a list")
+	wantProblem(t, "function: x\nnetwork: { name: main, subnet: private }\n", "unknown key network.subnet (did you mean network.subnets?)")
+	wantProblem(t, "network: { name: main }\napis: {}\n", "network describes a function, but the file has no function")
 }
 
 func ptr(n int) *int { return &n }

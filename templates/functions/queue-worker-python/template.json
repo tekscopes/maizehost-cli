@@ -1,0 +1,11 @@
+{
+  "id": "queue-worker-python",
+  "name": "Queue worker (Python)",
+  "description": "Takes messages from one of your queues in batches and logs each one. A message whose body is \"fail\" shows how failed messages are tried again.",
+  "runtime": "python3.12",
+  "runtimeName": "Python 3.12",
+  "handler": "main.handler",
+  "trigger": "queue",
+  "queue": { "name": "jobs", "batchSize": 10 },
+  "files": ["main.py", "maizehost.yaml"]
+}

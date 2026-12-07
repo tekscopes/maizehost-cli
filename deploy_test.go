@@ -237,11 +237,11 @@ func TestDeployErrorWithoutOurShape(t *testing.T) {
 
 func TestDeployConfigErrorsExit2WithoutCalling(t *testing.T) {
 	h := newHarness(t)
-	h.write("maizehost.yaml", "function: orders\ntimeout: soon\nsecrets: [A]\n")
+	h.write("maizehost.yaml", "function: orders\ntimeout: soon\nsecrets: [a]\n")
 	h.wantExit(h.run("deploy"), exitUsage)
 	errs := h.stderr.String()
 	if !strings.Contains(errs, "✗ maizehost.yaml line 2: timeout must be a number of seconds") ||
-		!strings.Contains(errs, "✗ maizehost.yaml line 3: Secrets aren't available yet. Use env for now.") {
+		!strings.Contains(errs, "✗ maizehost.yaml line 3: secrets lists names: capital letters") {
 		t.Fatalf("stderr %q", errs)
 	}
 	if len(h.requests()) != 0 {

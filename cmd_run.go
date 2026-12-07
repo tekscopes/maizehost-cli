@@ -21,11 +21,13 @@ const invokeUsage = `Usage: maizehost invoke <name> [--data '{"name":"Ada"}' | -
 Runs the live version once with the payload (JSON; none is {}) and prints the answer's body, then its log tail.
 --data-file - reads the payload from standard input.`
 
-const logsUsage = `Usage: maizehost logs <name> [--since 15m] [--limit N] [-f]
+const logsUsage = `Usage: maizehost logs <name> [--since 15m] [--limit N] [--request-id ID] [-f]
 
-  --since    a time (2026-12-05T10:00:00Z) or a span back from now: 30s, 15m, 1h, 2d (default 15m)
-  --limit    lines per request, 1 to 1000
-  -f         keep following new lines (every 2 seconds) until Ctrl-C`
+  --since       a time (2026-12-05T10:00:00Z) or a span back from now: 30s, 15m, 1h, 2d (default 15m, or 24h
+                with --request-id)
+  --limit       lines per request, 1 to 1000
+  --request-id  only the lines of that run (its id is shown beside each line that names one)
+  -f            keep following new lines (every 2 seconds) until Ctrl-C`
 
 // maxLogPages bounds a logs read without -f.
 const maxLogPages = 50
@@ -102,8 +104,10 @@ func (a *app) cmdInvoke(ctx context.Context, args []string) error {
 }
 
 type logLine struct {
-	At      string `json:"at"`
-	Message string `json:"message"`
+	At        string `json:"at"`
+	RequestID string `json:"requestId,omitempty"`
+	Level     string `json:"level,omitempty"`
+	Message   string `json:"message"`
 }
 
 type logPage struct {
@@ -113,10 +117,11 @@ type logPage struct {
 
 func (a *app) cmdLogs(ctx context.Context, args []string) error {
 	fs := a.flags("logs")
-	var since string
+	var since, requestID string
 	var limit int
 	var follow bool
 	fs.StringVar(&since, "since", "", "")
+	fs.StringVar(&requestID, "request-id", "", "")
 	fs.IntVar(&limit, "limit", 0, "")
 	fs.BoolVar(&follow, "f", false, "")
 	fs.BoolVar(&follow, "follow", false, "")
@@ -144,6 +149,9 @@ func (a *app) cmdLogs(ctx context.Context, args []string) error {
 		}
 		if limit > 0 {
 			q.Set("limit", strconv.Itoa(limit))
+		}
+		if requestID = strings.TrimSpace(requestID); requestID != "" {
+			q.Set("requestId", requestID)
 		}
 		raw, _, err := c.Do(ctx, http.MethodGet, api.Path("functions", name, "logs"), q, nil, "")
 		if err != nil {
@@ -259,5 +267,19 @@ func (a *app) printLogLine(l logLine) {
 		writeJSON(a.stdout, l)
 		return
 	}
-	fmt.Fprintln(a.stdout, a.paint(a.colorOut, dim, l.At)+" "+l.Message)
+	line := a.paint(a.colorOut, dim, l.At)
+	if l.Level != "" {
+		color := dim
+		switch l.Level {
+		case "ERROR":
+			color = red
+		case "WARN":
+			color = yellow
+		}
+		line += " " + a.paint(a.colorOut, color, fmt.Sprintf("%-5s", l.Level))
+	}
+	if l.RequestID != "" {
+		line += " " + a.paint(a.colorOut, dim, l.RequestID)
+	}
+	fmt.Fprintln(a.stdout, line+" "+l.Message)
 }

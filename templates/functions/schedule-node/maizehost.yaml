@@ -1,0 +1,12 @@
+# maizehost.yaml for the Scheduled job template. Deploy it with: maizehost deploy
+function: schedule-node
+runtime: nodejs20
+handler: index.handler       # the file index.js, its exported function handler
+timeout: 60                  # seconds
+
+trigger:
+  schedule: { every: 1, unit: hours }
+  # schedule: { daily: "09:00", timezone: Africa/Lagos }   # or every day at a time
+  # schedule: { cron: "0 9 * * 1-5" }                      # or a cron, in UTC
+
+exclude: [".env*", "*.zip"]

@@ -1,0 +1,11 @@
+{
+  "id": "schedule-python",
+  "name": "Scheduled job (Python)",
+  "description": "Runs on a timer (every hour to start with) and writes a line to its logs. Put your regular work where the comment says.",
+  "runtime": "python3.12",
+  "runtimeName": "Python 3.12",
+  "handler": "main.handler",
+  "trigger": "schedule",
+  "schedule": { "every": 1, "unit": "hours" },
+  "files": ["main.py", "maizehost.yaml"]
+}

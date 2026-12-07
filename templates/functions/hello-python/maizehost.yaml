@@ -1,0 +1,10 @@
+# maizehost.yaml for the Hello world template. Deploy it with: maizehost deploy
+function: hello-python
+runtime: python3.12
+handler: main.handler        # the file main.py, its function handler
+timeout: 10                  # seconds
+
+trigger:
+  http: { public: true }     # anyone on the internet can call its address
+
+exclude: [".env*", "*.zip", "__pycache__/**"]

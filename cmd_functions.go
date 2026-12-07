@@ -47,6 +47,36 @@ type functionDetails struct {
 	Region     *string         `json:"region"`
 	RegionName *string         `json:"regionName"`
 	EnvKeys    []string        `json:"envKeys"`
+	// The secrets' names (never their values) and the processor (x86 or arm).
+	Secrets      []string `json:"secrets"`
+	Architecture *string  `json:"architecture"`
+	// The network it has joined; nil when it's in none.
+	Network *functionNetwork `json:"network"`
+}
+
+// functionNetwork is a function's network as the API shows it.
+type functionNetwork struct {
+	Name       *string  `json:"name"`
+	Subnets    []string `json:"subnets"`
+	SubnetType *string  `json:"subnetType"`
+	Internet   *string  `json:"internet"`
+	Warning    *string  `json:"warning"`
+}
+
+// networkText is "main (private subnets; internet via gateway)" or the like.
+func networkText(n *functionNetwork) string {
+	if n == nil {
+		return ""
+	}
+	where := fmt.Sprintf("%d %s", len(n.Subnets), plural(len(n.Subnets), "subnet", "subnets"))
+	if t := str(n.SubnetType); t == "private" || t == "public" {
+		where = t + " subnets"
+	}
+	internet := "no internet"
+	if str(n.Internet) == "via gateway" {
+		internet = "internet via gateway"
+	}
+	return fmt.Sprintf("%s (%s; %s)", or(str(n.Name), "a network"), where, internet)
 }
 
 type versionRow struct {
@@ -59,6 +89,7 @@ type versionRow struct {
 	DeployedBy *struct {
 		Name *string `json:"name"`
 	} `json:"deployedBy"`
+	Architecture *string `json:"architecture"`
 }
 
 func str(p *string) string {
@@ -182,6 +213,7 @@ func (a *app) functionsShow(ctx context.Context, name string) error {
 	if f.TimeoutSec != nil {
 		row("Timeout", num(f.TimeoutSec)+" s")
 	}
+	row("Architecture", str(f.Architecture))
 	row("Trigger", str(f.Trigger))
 	row("Access", str(f.Access))
 	row("Schedule", scheduleText(f.Schedule))
@@ -190,6 +222,10 @@ func (a *app) functionsShow(ctx context.Context, name string) error {
 		region = n // the name people know; the code is an internal id
 	}
 	row("Region", region)
+	row("Network", networkText(f.Network))
+	if f.Network != nil {
+		row("", str(f.Network.Warning))
+	}
 	if f.LiveVersion != nil {
 		row("Live version", num(f.LiveVersion))
 	}
@@ -197,6 +233,9 @@ func (a *app) functionsShow(ctx context.Context, name string) error {
 	row("URL", str(f.URL))
 	if f.EnvKeys != nil {
 		row("Settings", or(strings.Join(f.EnvKeys, ", "), "none"))
+	}
+	if f.Secrets != nil {
+		row("Secrets", or(strings.Join(f.Secrets, ", "), "none"))
 	}
 	row("Updated", str(f.UpdatedAt))
 	return t.Flush()
@@ -252,7 +291,7 @@ func (a *app) cmdVersions(ctx context.Context, args []string) error {
 		return nil
 	}
 	t := a.table()
-	fmt.Fprintln(t, "VERSION\tLIVE\tSOURCE\tCOMMIT\tDEPLOYED\tBY\tMESSAGE")
+	fmt.Fprintln(t, "VERSION\tLIVE\tARCH\tSOURCE\tCOMMIT\tDEPLOYED\tBY\tMESSAGE")
 	for _, v := range list.Versions {
 		live := ""
 		if v.Live {
@@ -266,7 +305,7 @@ func (a *app) cmdVersions(ctx context.Context, args []string) error {
 		if v.DeployedBy != nil {
 			by = str(v.DeployedBy.Name)
 		}
-		fmt.Fprintf(t, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", v.Number, or(live, "-"), or(str(v.Source), "-"), or(commit, "-"),
+		fmt.Fprintf(t, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", v.Number, or(live, "-"), or(str(v.Architecture), "-"), or(str(v.Source), "-"), or(commit, "-"),
 			or(str(v.CreatedAt), "-"), or(by, "-"), truncate(str(v.Message), 60))
 	}
 	return t.Flush()

@@ -1,0 +1,11 @@
+{
+  "id": "webhook-node",
+  "name": "Webhook receiver (Node.js)",
+  "description": "Takes POSTs from another service and answers 204. With a WEBHOOK_SECRET setting, it checks each request's signature first.",
+  "runtime": "nodejs20",
+  "runtimeName": "Node.js 20",
+  "handler": "index.handler",
+  "trigger": "http",
+  "access": "public",
+  "files": ["index.js", "maizehost.yaml"]
+}

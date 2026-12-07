@@ -25,6 +25,7 @@ In the API, that's a `400` with the code `limit_reached`.
 | Code (the zip) | 100 MB | The upload is refused. |
 | Settings (environment variables) per function | 50 | "A function can have at most 50 settings." |
 | Versions kept per function | 10, plus the live one | Older versions are no longer kept. See [Versions](versions.md#which-versions-are-kept). |
+| [Alerts](api.md#alerts) per function | 10 | "A function can have at most 10 alerts. Delete one you no longer need first." |
 
 A deleted function doesn't count towards the functions limit.
 
@@ -73,6 +74,35 @@ At `https://<slug>.fn.maizehost.com` (see [APIs](apis.md)):
 | Highest rate limit an API, route or key can set | 1000 calls a second |
 | Slug | 3 to 40 lowercase letters, digits and `-` |
 | Path | 200 characters |
+
+## Queues
+
+See [Queues](queues.md):
+
+| Limit | Standard |
+|---|---|
+| Queues per workspace | 20 ("You can have up to 20 queues. Delete one, or contact us to raise the limit.") |
+| Queue name | 1 to 64 lowercase letters, digits, `-` and `_` |
+| Message | 256 KB of text |
+| Messages per send | 10 |
+| Delay | 0 to 900 seconds |
+| Visibility timeout | 0 to 43200 seconds, and at least the timeout of each function on the queue |
+| Retention | 1 to 336 hours |
+| Tries before a message is held | 1 to 50 |
+| Held messages are kept | 14 days |
+| Messages per run (`batchSize`) | 1 to 10 |
+| Wait to fill a batch (`maxWaitSec`) | 0 to 20 seconds |
+| Emptying a queue | once a minute |
+
+## Custom domains
+
+Your own domains for APIs and functions (see [Custom domains](domains.md)):
+
+| Limit | Standard |
+|---|---|
+| Domains per workspace | 5 |
+| A domain | 253 characters; no IP addresses, wildcards or names under `maizehost.com` |
+| Time for it to point at us | 72 hours, then it fails |
 
 ## Access tokens and the API
 
