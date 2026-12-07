@@ -84,7 +84,7 @@ fi
 mkdir -p "$dir" || fail "couldn't make $dir"
 mv -f "$tmp/maizehost" "$dir/maizehost" || fail "couldn't write $dir/maizehost"
 
-echo "Installed $("$dir/maizehost" version) to $dir/maizehost"
+echo "Installed $(MAIZEHOST_NO_UPDATE_CHECK=1 "$dir/maizehost" version | head -n 1) to $dir/maizehost"
 case ":${PATH}:" in
   *":$dir:"*) ;;
   *)
