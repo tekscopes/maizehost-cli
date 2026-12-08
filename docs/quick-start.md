@@ -6,7 +6,7 @@ You'll make an access token, install the `maizehost` CLI, write a tiny function 
 
 1. Sign in to the MaizeHost console and open the workspace you want to deploy to.
 2. Go to **Team → Access tokens** and click **Create token**.
-3. Give it a name (e.g. "My laptop") and pick the scopes. For this guide, tick all four:
+3. Give it a name (e.g. "My laptop") and pick the scopes. For this guide, tick the four `functions:` scopes; add the others for the products you use:
 
    | Scope | Lets the token |
    |---|---|
@@ -14,6 +14,14 @@ You'll make an access token, install the `maizehost` CLI, write a tiny function 
    | `functions:deploy` | upload code, deploy, roll back, change settings and secrets, delete |
    | `functions:invoke` | run a function |
    | `functions:logs` | read a function's logs |
+   | `databases:read` | list databases, their plans, prices, snapshots and users |
+   | `databases:write` | create, resize, restore, delete databases; manage their users and allowed addresses; run SQL |
+   | `storage:read` | list drives and their files, download files, see share links and usage |
+   | `storage:write` | create and delete drives; upload, move and delete files; make and turn off share links |
+   | `caches:read` | list caches, their plans and prices; show and connect to one |
+   | `caches:write` | create, change and delete caches; their allowed addresses and tokens |
+   | `containers:read` | list containers and their sizes; show one; read its logs |
+   | `containers:write` | deploy, update, scale, restart and delete containers |
 
 4. Copy the token. It starts with `mzh_` and is shown **only once**.
 

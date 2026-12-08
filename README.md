@@ -1,6 +1,7 @@
 # maizehost
 
-The Maizehost command line: deploy and manage your Maizehost functions from your terminal and your pipelines.
+The Maizehost command line: deploy and manage your Maizehost functions, containers, databases, storage and caches from your
+terminal and your pipelines.
 
 ```sh
 curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
@@ -32,6 +33,10 @@ Templates for GitLab CI, Bitbucket Pipelines and Azure Pipelines are in [`templa
 - [APIs: one address for many functions](docs/apis.md)
 - [Queues: work your functions do later](docs/queues.md)
 - [Custom domains: your own address](docs/domains.md)
+- [Databases: managed PostgreSQL and MySQL](docs/databases.md)
+- [Storage: drives of files](docs/storage.md)
+- [Caches: managed Redis](docs/caches.md)
+- [Containers: run your app from an image](docs/containers.md)
 - [CI and pipelines](docs/ci.md)
 - [The API](docs/api.md) (`https://api.maizehost.com/v1`)
 - [Alerts: errors, error rate, run time and throttled runs](docs/api.md#alerts)

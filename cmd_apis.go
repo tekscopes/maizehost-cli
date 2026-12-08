@@ -219,16 +219,23 @@ func (a *app) printPlan(spec manifest.API) {
 // applyError is an API (or, with queue, a queue) that deploy couldn't apply. The ones before it were applied; the ones
 // after it weren't tried. Queues go before the function, so a queue's error stops the function and the APIs too.
 type applyError struct {
-	slug     string
-	applied  []string
-	deployed *functionOutput // the function deployed before it, if any
-	err      error
-	queue    bool // slug is a queue's name (6 Dec 2026)
+	slug      string
+	applied   []string
+	deployed  *functionOutput // the function deployed before it, if any
+	err       error
+	queue     bool // slug is a queue's name (6 Dec 2026)
+	database  bool // slug is a database's name (8 Dec 2026): databases go first, so nothing after it was tried
+	container bool // slug is a container's name (8 Dec 2026): containers go after the databases
 }
 
-// label is "API" or "Queue".
+// label is "API", "Queue" or "Database".
 func (e *applyError) label() string {
-	if e.queue {
+	switch {
+	case e.database:
+		return "Database"
+	case e.container:
+		return "Container"
+	case e.queue:
 		return "Queue"
 	}
 	return "API"

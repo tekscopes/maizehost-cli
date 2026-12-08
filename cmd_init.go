@@ -16,10 +16,11 @@ const initUsage = `Usage: maizehost init [--runtime nodejs20 | --template ID] [-
 
 Writes a commented maizehost.yaml in this folder and, for Node.js or Python in an empty folder, a hello handler.
 With --template, writes one of the built-in templates instead: its code and its maizehost.yaml (see maizehost templates).
+--template container writes a maizehost.yaml for a container: an app from an image (see maizehost containers).
 
   --runtime   a runtime id (nodejs20, python3.12, …) or name (default nodejs20)
-  --template  a template id, e.g. webhook-node or queue-worker-python
-  --name      the function's name (default: this folder's name)
+  --template  a template id, e.g. webhook-node or queue-worker-python; or container
+  --name      the function's (or the container's) name (default: this folder's name)
   --force     overwrite files that are already there`
 
 var (
@@ -98,6 +99,9 @@ func (a *app) cmdInit(_ context.Context, args []string) error {
 	if flagGiven(fs, "template") {
 		if flagGiven(fs, "runtime") {
 			return usageErr("give --template or --runtime, not both: a template comes with its runtime")
+		}
+		if strings.EqualFold(strings.TrimSpace(template), "container") {
+			return a.initContainer(wd, name, force)
 		}
 		return a.initTemplate(wd, template, name, force)
 	}
@@ -236,6 +240,58 @@ func (a *app) initTemplate(wd, id, name string, force bool) error {
 	} else {
 		fmt.Fprintln(a.stdout, "Next: maizehost login --token mzh_…, then maizehost deploy")
 	}
+	return nil
+}
+
+// containerYAML is init --template container's maizehost.yaml (8 Dec 2026).
+const containerYAML = `# maizehost.yaml: what ` + "`maizehost deploy`" + ` creates and updates. Every key is in the maizehost.yaml reference.
+# deploy creates a container that's missing (it prints the price; --yes confirms) and changes the image, copies and
+# settings of one that's there. It never deletes a container.
+
+containers:
+  - name: %s
+    image: nginx:1.27             # a public image: change to yours, e.g. ghcr.io/your-org/web:1.0
+    port: 80                      # the port the app listens on
+    size: small                   # a size code from maizehost containers sizes (or cpu: 0.5 and memory: 1024)
+    copies: 1                     # how many copies run side by side
+    # env:                        # settings; when given (with secrets), they're all the container's settings
+    #   LOG_LEVEL: info
+    # secrets: [DATABASE_URL]     # names only: deploy reads each value from its own environment
+    # region: <code>              # where to create it (first deploy only)
+`
+
+// initContainer writes a maizehost.yaml with one container in wd.
+func (a *app) initContainer(wd, name string, force bool) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = strings.ToLower(defaultName(filepath.Base(wd)))
+		if len(name) > 40 {
+			name = strings.Trim(name[:40], "-")
+		}
+		if manifest.CheckContainerName(name) != "" {
+			name = "web"
+		}
+	} else if msg := manifest.CheckContainerName(name); msg != "" {
+		return usageErr("--name: a container's name %s.", msg)
+	}
+	target := filepath.Join(wd, manifest.DefaultFile)
+	if _, err := os.Stat(target); err == nil && !force {
+		return failedErr("exists", "%s already exists. Use --force to overwrite it.", manifest.DefaultFile)
+	}
+	text := fmt.Sprintf(containerYAML, name)
+	// What init writes must pass the checks deploy makes.
+	if _, err := manifest.Parse(manifest.DefaultFile, []byte(text)); err != nil {
+		return failedErr("internal", "The container template doesn't pass the checks: %s", plainError(err))
+	}
+	if err := os.WriteFile(target, []byte(text), 0o644); err != nil {
+		return failedErr("failed", "Couldn't write %s: %s", manifest.DefaultFile, plainError(err))
+	}
+	if a.g.json {
+		writeJSON(a.stdout, map[string]any{"container": name, "template": "container", "wrote": []string{manifest.DefaultFile}})
+		return nil
+	}
+	a.ok("Wrote %s", manifest.DefaultFile)
+	fmt.Fprintln(a.stdout, "Set the image and port to your app's, pick a size (maizehost containers sizes), then: maizehost deploy")
 	return nil
 }
 

@@ -27,7 +27,7 @@ exclude: ["*.zip", .env*]
 
 | Key | Required | Example | What it is |
 |---|---|---|---|
-| [`function`](#function) | unless the file has only `apis` and `queues` | `orders-webhook` | The function's name. |
+| [`function`](#function) | unless the file has only `apis`, `queues`, `databases` and `containers` | `orders-webhook` | The function's name. |
 | [`runtime`](#runtime) | first deploy | `nodejs20` | The language and version it runs on. |
 | [`handler`](#handler) | first deploy | `index.handler` | The code it calls on each request or run. |
 | [`size`](#size-and-memory) | no | `small` | A size from the list. Sets the memory. |
@@ -43,6 +43,8 @@ exclude: ["*.zip", .env*]
 | [`exclude`](#include-and-exclude) | no | `[.env*]` | Files to leave out. |
 | [`apis`](#apis) | no | `shop: { routes: … }` | APIs: one address, with routes to functions. |
 | [`queues`](#queues) | no | `orders: { maxReceives: 5 }` | Queues, made or changed before the function. |
+| [`databases`](#databases) | no | `shop: { engine: postgres, plan: db-small }` | Managed databases, created first when missing (with `--yes`). |
+| [`containers`](#containers) | no | `- { name: web, image: …, port: 8080, size: small }` | Containers: created when missing (with `--yes`), else updated. Never deleted. |
 
 "First deploy" means the key is needed to **make** the function. After that, leave a key out to keep what the
 function has, or change it to change the function.
@@ -449,6 +451,63 @@ queues:
 - A new queue is made in the file's `region`, or the workspace's.
 - A file may have only `queues:` (and `apis:`), with no function.
 - `maizehost deploy --only queues` applies only the queues; `--dry-run` prints what each would be.
+
+### `databases`
+
+Managed PostgreSQL and MySQL databases the workspace should have. `maizehost deploy` creates each one that doesn't
+exist yet, **before anything else**, in the file's order. It prints each one's monthly price first and creates
+nothing without `--yes` (add it in a pipeline). The guide is [Databases](databases.md).
+
+```yaml
+databases:
+  shop:                         # the name: 3 to 40 lowercase letters, digits or -, starting with a letter
+    engine: postgres            # postgres or mysql (required)
+    version: "17"               # postgres 17 or 16, mysql 8.4 or 8.0 (default the newest)
+    plan: db-small              # required: a plan from maizehost db plans
+    disk: 20                    # GB, 20 or more (default 20)
+    autoGrow: true              # let the disk grow by itself when nearly full
+    maxDisk: 100                # ...up to this many GB (default twice the disk)
+    region: <code>              # where to create it (default the file's region, else the workspace's)
+    allowedIps: [me, 203.0.113.0/24]   # who may connect; left out or [] means any address
+```
+
+- `allowedIps` takes IPv4 addresses and ranges, and `me`: the address `deploy` runs from. In a pipeline that's the
+  runner's address, which usually changes from run to run: list your own addresses instead.
+- An existing database is **never changed or deleted** by `deploy`, even when the file says otherwise (it says so).
+  Use `maizehost db resize` and `maizehost db delete`.
+- `deploy` never prints a database's password. Get one with `maizehost db reset-password <name> --yes` on your own
+  computer. A password never goes in the file.
+- A file may have only `databases:` (with `apis:` and `queues:`), with no function.
+- `maizehost deploy --only databases` creates only the databases; `--dry-run` prints what each would be, without
+  calling the API.
+
+### `containers`
+
+Apps that run from an image, as one or more copies of a size. `maizehost deploy` creates each one that's missing
+(after the databases), printing its price first and creating nothing without `--yes`, and changes the image, copies
+and settings of each one that's there. It never deletes a container. The guide is [Containers](containers.md).
+
+```yaml
+containers:
+  - name: web                   # 2 to 40 lowercase letters, digits or -, starting with a letter
+    image: ghcr.io/acme/web:1.4 # required: a public image to run
+    port: 8080                  # required: the port the app listens on
+    size: small                 # a size from maizehost containers sizes (or cpu: 0.5 and memory: 1024 (MB), not both)
+    copies: 2                   # how many copies run, 0 to 20 (left out: kept; 1 for a new one)
+    env: { LOG_LEVEL: info }    # settings, with their values
+    secrets: [DATABASE_URL]     # names only: deploy reads each value from its own environment
+    region: <code>              # where to create it (default the file's region, else the workspace's)
+```
+
+- `secrets:` are never values. In a pipeline, give each one to the deploy step as an environment variable from the
+  pipeline's secrets. `deploy` stops before changing anything when one isn't set, and never prints a value.
+- When `env:` or `secrets:` is given, they're **all** the container's settings: a name the container has that the
+  file doesn't is removed. Leave both out to keep the settings it has.
+- The size, port and region are used when the container is created. `deploy` doesn't change them on an existing one
+  (it says so when the file differs).
+- Images must be public for now; private images and our own registry are coming later.
+- The same list can be written by name, like `databases:`: `containers: { web: { image: …, port: 8080, size: small } }`.
+- A file may have only `containers:`, with no function. `maizehost deploy --only containers` deploys only them.
 
 ## More than one function
 

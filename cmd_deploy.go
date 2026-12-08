@@ -16,10 +16,14 @@ import (
 	"github.com/tekscopes/maizehost-cli/internal/pack"
 )
 
-const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--only function|apis|queues] [--dry-run]
+const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--only function|apis|queues|databases|containers] [--dry-run] [--yes]
 
 Reads and checks maizehost.yaml and packs the included files into a zip (the same files always give the same zip).
-First makes each queue under queues: match the file (a queue the function runs on must be there before it), then
+First creates each database under databases: that the workspace doesn't have yet: it prints each one's price and
+creates nothing without --yes. An existing database is never changed. Then deploys each container under
+containers: that's missing (priced first; --yes confirms) and changes the image, copies and settings of the ones
+that are there; it never deletes a container. A container's secrets: are names: each value is read from this
+machine's environment, and deploy stops before changing anything when one isn't set. Then makes each queue under queues: match the file (a queue the function runs on must be there before it), then
 uploads and deploys the function and prints the live version and address. Then makes each API under apis: match
 the file. Queues and APIs go in the file's order, stopping at the first one that's refused.
 
@@ -31,13 +35,18 @@ secrets: it's deployed, and the secrets still to set are listed.
   -m, --message TEXT what this deploy is (default: the last commit's subject, in a git repo)
   --commit ID        the commit it's built from (default: git rev-parse HEAD, when there are no uncommitted
                      changes). Deploying the live version's commit with the same settings makes no new version.
-  --only WHAT        function: only the function; apis: only the APIs; queues: only the queues
-  --dry-run          only check the yaml, build the zip (at .maizehost/build.zip) and print what the queues and
-                     APIs would be
+  --only WHAT        function: only the function; apis: only the APIs; queues: only the queues; databases: only
+                     the databases; containers: only the containers
+  --dry-run          only check the yaml, build the zip (at .maizehost/build.zip) and print what the databases,
+                     queues and APIs would be
+  --yes              creates the databases under databases: that are missing (they're billed monthly) and the
+                     containers under containers: that are missing (billed by the hour)
 
 With --json, prints {"function","version","url","deployId","unchanged","apis"}; apis is a list of
 {"slug","url","created","changes"}. For a file without a function, the function's keys are null. A file with
-queues: adds "queues": [{"name","created","changed"}]. A first deploy whose secrets aren't set yet adds
+queues: adds "queues": [{"name","created","changed"}], and one with databases: adds
+"databases": [{"name","created","status","host","paymentUrl"?}] (never a password), and one with containers: adds
+"containers": [{"name","created","changes","status","url"}] (never a setting's value). A first deploy whose secrets aren't set yet adds
 "secretsToSet": [names].`
 
 const (
@@ -132,6 +141,11 @@ type deployOutput struct {
 	APIs      []apiOutput `json:"apis"`
 	// Queues: each queue under queues:, made or changed before the function; a list when the file has queues:, else left out.
 	Queues []queueOutput `json:"queues,omitempty"`
+	// Databases: each database under databases:, created first when missing; a list when the file has databases:.
+	Databases []databaseOutput `json:"databases,omitempty"`
+	// Containers: each container under containers:, created or updated after the databases; a list when the file has
+	// containers:, else left out (8 Dec 2026).
+	Containers []containerOutput `json:"containers,omitempty"`
 	// SecretsToSet: a first deploy's secrets (from secrets:) that still need a value; left out otherwise.
 	SecretsToSet []string `json:"secretsToSet,omitempty"`
 }
@@ -155,7 +169,9 @@ type uploadLink struct {
 func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	fs := a.flags("deploy")
 	var file, message, commit, only string
-	var dryRun bool
+	var dryRun, yes bool
+	fs.BoolVar(&yes, "yes", false, "")
+	fs.BoolVar(&yes, "y", false, "")
 	fs.StringVar(&file, "f", manifest.DefaultFile, "")
 	fs.StringVar(&file, "file", manifest.DefaultFile, "")
 	fs.StringVar(&message, "m", "", "")
@@ -179,9 +195,12 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	}
 	only = strings.ToLower(strings.TrimSpace(only))
 	switch only {
-	case "", "function", "apis", "queues":
+	case "", "function", "functions", "apis", "queues", "databases", "containers":
 	default:
-		return usageErr("--only is function, apis or queues (got %q).", only)
+		return usageErr("--only is function, apis, queues, databases or containers (got %q).", only)
+	}
+	if only == "functions" {
+		only = "function"
 	}
 
 	wd, err := a.workDir()
@@ -205,14 +224,28 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	if only == "queues" && len(m.Queues) == 0 {
 		return configErr("%s has no queues: to apply. Leave out --only queues.", name)
 	}
+	if only == "databases" && len(m.Databases) == 0 {
+		return configErr("%s has no databases: to create. Leave out --only databases.", name)
+	}
+	if only == "containers" && len(m.Containers) == 0 {
+		return configErr("%s has no containers: to deploy. Leave out --only containers.", name)
+	}
+	containers := m.Containers
+	if only != "" && only != "containers" {
+		containers = nil
+	}
 	doFunction := m.Function != "" && (only == "" || only == "function")
 	apis := m.APIs
-	if only == "function" || only == "queues" {
+	if only != "" && only != "apis" {
 		apis = nil
 	}
 	queues := m.Queues
-	if only == "function" || only == "apis" {
+	if only != "" && only != "queues" {
 		queues = nil
+	}
+	databases := m.Databases
+	if only != "" && only != "databases" {
+		databases = nil
 	}
 
 	var client *api.Client
@@ -229,7 +262,7 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 		}
 	}
 	if dryRun {
-		return a.dryRun(m, built, apis, queues)
+		return a.dryRun(m, built, apis, queues, databases, containers)
 	}
 
 	out := deployOutput{APIs: []apiOutput{}}
@@ -241,6 +274,39 @@ func (a *app) cmdDeploy(ctx context.Context, args []string) error {
 	var toSet []string
 	if built != nil {
 		if toSet, err = a.checkSecrets(ctx, client, m); err != nil {
+			return err
+		}
+	}
+	// The containers' secrets are read and the new ones priced before anything changes (8 Dec 2026).
+	var cplan *containerPlan
+	if len(containers) > 0 {
+		if cplan, err = a.planContainers(ctx, client, containers, m.Region); err != nil {
+			return err
+		}
+	}
+	// The databases before anything: priced, and created only with --yes (8 Dec 2026).
+	var dplan *databasePlan
+	if len(databases) > 0 {
+		if dplan, err = a.planDatabases(ctx, client, databases, m.Region); err != nil {
+			return err
+		}
+		if err := dplan.confirm(yes); err != nil {
+			return err
+		}
+	}
+	if cplan != nil {
+		if err := cplan.confirm(containers, yes); err != nil {
+			return err
+		}
+	}
+	if dplan != nil {
+		if out.Databases, err = a.applyDatabases(ctx, client, databases, dplan); err != nil {
+			return err
+		}
+	}
+	// Then the containers: created when missing, else made to match the file; never deleted.
+	if cplan != nil {
+		if out.Containers, err = a.applyContainers(ctx, client, containers, m.Region, cplan); err != nil {
 			return err
 		}
 	}
@@ -435,7 +501,7 @@ func (a *app) printFunction(fn *functionOutput) {
 	}
 }
 
-func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API, queues []manifest.Queue) error {
+func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API, queues []manifest.Queue, databases []manifest.Database, containers []manifest.Container) error {
 	var out string
 	if b != nil {
 		out = filepath.Join(m.Dir, ".maizehost", "build.zip")
@@ -456,6 +522,23 @@ func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API, queues
 			queuePlan = append(queuePlan, map[string]any{"name": spec.Name, "body": queueBody(spec, m.Region)})
 		}
 		res := map[string]any{"dryRun": true, "function": nil, "files": []string{}, "bytes": 0, "zip": nil, "settings": nil, "apis": plan, "queues": queuePlan}
+		if len(databases) > 0 {
+			dbPlan := []map[string]any{}
+			for _, spec := range databases {
+				if spec.Region == "" {
+					spec.Region = m.Region
+				}
+				dbPlan = append(dbPlan, map[string]any{"name": spec.Name, "body": createBody(spec, spec.AllowedIPs)})
+			}
+			res["databases"] = dbPlan
+		}
+		if len(containers) > 0 {
+			cPlan := []map[string]any{}
+			for _, spec := range containers {
+				cPlan = append(cPlan, containerDryRun(spec, m.Region))
+			}
+			res["containers"] = cPlan
+		}
 		if b != nil {
 			paths := make([]string, len(b.files))
 			for i, f := range b.files {
@@ -476,6 +559,12 @@ func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API, queues
 			fmt.Fprintln(a.stdout, "  "+f.Path)
 		}
 	}
+	for _, spec := range databases {
+		a.printDatabasePlan(spec)
+	}
+	for _, spec := range containers {
+		a.printContainerPlan(spec)
+	}
 	for _, spec := range queues {
 		a.printQueuePlan(spec)
 	}
@@ -487,8 +576,22 @@ func (a *app) dryRun(m *manifest.Manifest, b *build, apis []manifest.API, queues
 	if len(queues) > 0 {
 		checked = fmt.Sprintf("%d %s and %s", len(queues), plural(len(queues), "queue", "queues"), checked)
 	}
+	if len(databases) > 0 {
+		sep := ", "
+		if len(queues) == 0 {
+			sep = " and "
+		}
+		checked = fmt.Sprintf("%d %s%s%s", len(databases), plural(len(databases), "database", "databases"), sep, checked)
+	}
+	if len(containers) > 0 {
+		sep := ", "
+		if len(queues) == 0 && len(databases) == 0 {
+			sep = " and "
+		}
+		checked = fmt.Sprintf("%d %s%s%s", len(containers), plural(len(containers), "container", "containers"), sep, checked)
+	}
 	switch {
-	case b != nil && len(apis) == 0 && len(queues) == 0:
+	case b != nil && len(apis) == 0 && len(queues) == 0 && len(databases) == 0 && len(containers) == 0:
 		a.ok("%s is fine. Built %s (%d %s, %s). Nothing was deployed.", file, relTo(m.Dir, out),
 			len(b.files), plural(len(b.files), "file", "files"), pack.HumanSize(int64(len(b.zip))))
 	case b != nil:

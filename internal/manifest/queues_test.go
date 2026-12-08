@@ -49,7 +49,7 @@ func TestQueuesOnlyFile(t *testing.T) {
 	if ps != nil || m.Function != "" || len(m.Queues) != 1 {
 		t.Fatalf("%v %+v", ps, m)
 	}
-	wantProblem(t, "queues: {}\n", "line 1: the file has no function, and lists no APIs or queues: there's nothing to deploy")
+	wantProblem(t, "queues: {}\n", "line 1: the file has no function, and lists no APIs, queues, databases or containers: there's nothing to deploy")
 	wantProblem(t, "queues:\n  orders: {}\nruntime: nodejs20\n", "line 3: runtime describes a function, but the file has no function")
 	// APIs and queues together, no function: each route names its function.
 	if _, ps := parse(t, "queues:\n  orders: {}\napis:\n  shop:\n    routes:\n      GET /a: { function: reader }\n"); ps != nil {

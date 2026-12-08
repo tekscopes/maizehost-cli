@@ -127,5 +127,6 @@ func (a *app) cmdTemplates(_ context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintln(a.stdout, "\nStart one in this folder: maizehost init --template <id> [--name NAME]")
+	fmt.Fprintln(a.stdout, "For an app from an image instead: maizehost init --template container [--name NAME]")
 	return nil
 }

@@ -112,8 +112,8 @@ Python, it also writes a small hello handler.
 | Flag | What it does |
 |---|---|
 | `--runtime` | The runtime, by our id (`nodejs20`, `python3.12`, …). See [the list](maizehost-yaml.md#runtime). |
-| `--template` | Start from a built-in template instead: see [`maizehost templates`](#maizehost-templates). |
-| `--name` | The function's name. |
+| `--template` | Start from a built-in template instead: see [`maizehost templates`](#maizehost-templates). `--template container` writes a `maizehost.yaml` for a [container](containers.md) instead. |
+| `--name` | The function's (or the container's) name. |
 | `--force` | Overwrite files that are already there. Without it, `init` won't. |
 
 #### Starting from a template
@@ -148,7 +148,7 @@ The console has the same templates (Functions, New function, From a template), a
 ### `maizehost deploy`
 
 ```sh
-maizehost deploy [-f maizehost.yaml] [--message "…"] [--commit <sha>] [--only function|apis|queues] [--dry-run]
+maizehost deploy [-f maizehost.yaml] [--message "…"] [--commit <sha>] [--only function|apis|queues|databases|containers] [--dry-run] [--yes]
 ```
 
 Deploys the function described in `maizehost.yaml`, with its [queues](queues.md) before it and its [APIs](apis.md)
@@ -192,6 +192,9 @@ before it (the function, deployed first, stays deployed; the refused API stays a
 | `--only function` | Deploy only the function, not the APIs. |
 | `--only apis` | Apply only the APIs: nothing is packed or deployed. |
 | `--only queues` | Apply only the queues: nothing is packed or deployed. |
+| `--only databases` | Create only the missing databases under `databases:`: nothing is packed or deployed. |
+| `--only containers` | Deploy only the containers under `containers:`: create the missing ones, update the others. Nothing is packed. |
+| `--yes` | Create the databases under `databases:` and the containers under `containers:` that the workspace doesn't have yet. Without it, a deploy that would create one prints the price and changes nothing. See [Databases](databases.md#in-maizehostyaml) and [Containers](containers.md#in-maizehostyaml). |
 | `--dry-run` | Check the config, build the zip and print what each queue and API would be, but change nothing. The zip is written to `.maizehost/build.zip`. |
 
 A config with only `apis:` and `queues:` (no `function:`) applies them and packs nothing.
@@ -694,6 +697,97 @@ maizehost domains remove api.example.com --yes
 
 It stops answering within a minute. `--yes` is required. Remove its DNS record at your DNS host afterwards.
 
+### `maizehost db`
+
+Managed PostgreSQL and MySQL [databases](databases.md). `<db>` is a database's name or id. Each command takes
+`--json`, which prints the API's answer as it is.
+
+| Command | What it does |
+|---|---|
+| `maizehost db list` | The workspace's databases: name, engine and version, plan, disk, status, address. |
+| `maizehost db plans` | The engines and versions, the plans and their monthly prices, the disk price. |
+| `maizehost db create <name> --engine postgres\|mysql --plan <code> [--version V] [--disk GB] [--auto-grow] [--max-disk GB] [--region R] [--allow …] [--yes]` | Prints the price; with `--yes` creates it and prints the admin password **once**. `--allow` is IPv4 addresses or ranges (comma-separated), `me` (the default) or `anywhere`. |
+| `maizehost db show <db>` | Its plan, disk, status, address, port, database, user, allowed IPs and backups, and a ready `psql` line. |
+| `maizehost db connect <db> [--user U] [--database D] [--password-stdin] [-- client flags]` | Opens `psql` (14 or later) or `mysql` (8.1 or later) with SSL required. The client asks for the password, or `--password-stdin` reads it from the first line of standard input and gives it to the client for this run only. |
+| `maizehost db snapshot <db> [--name NAME]` | Takes a snapshot. |
+| `maizehost db snapshots [<db>]` | Its snapshots; with no database, every snapshot, with the final ones of deleted databases. |
+| `maizehost db restore <snapshot-id> --name NAME [--plan] [--disk] [--yes]` | Restores a snapshot into a new database (billed as new). |
+| `maizehost db restore --from <db> [--at TIME] --name NAME [--yes]` | Restores a database as it was at a time (RFC 3339; default the latest) into a new database. |
+| `maizehost db resize <db> [--plan] [--disk GB] [--auto-grow\|--no-auto-grow] [--max-disk GB] [--yes]` | Prints the price of the change; with `--yes` applies it. A plan change restarts the database. |
+| `maizehost db allow <db> <ip\|range\|me> [--remove]` | Adds an address to (or takes it off) the allowed IPs. |
+| `maizehost db reset-password <db> --yes` | Makes a new admin password and prints it once. |
+| `maizehost db delete <db> --yes [--no-final-snapshot]` | Deletes it, keeping a final snapshot unless told not to. Refused while deletion protection is on. |
+| `maizehost db users list\|create\|password\|delete <db> [<username>]` | The database's users: `create` takes `--role read-write\|read-only` and `--databases a,b`, and prints the password once; `password` and `delete` need `--yes`. |
+| `maizehost db query <db> "<sql>" [--database D] [--write] [--file FILE]` | Runs one statement as the admin and prints the rows (at most 1,000, 30 seconds). Read-only unless `--write`. |
+
+`create`, `restore` and `resize` without `--yes` print the price, change nothing, and end with exit code 2.
+
+### `maizehost storage`
+
+[Drives](storage.md) of files. `<drive>` is a drive's name or id; a file is `<drive>/<key>`, and a folder is a key
+ending in `/`. Each command takes `--json`.
+
+| Command | What it does |
+|---|---|
+| `maizehost storage drives` | The workspace's drives: name, region, status, space used, files. |
+| `maizehost storage create <drive> [--region R]` | Makes a drive. |
+| `maizehost storage delete <drive> [--force] --yes` | Deletes an empty drive; with `--force`, with every file in it. |
+| `maizehost storage ls <drive>[/folder/] [--search TEXT]` | Its folders and files: name, size, last changed. |
+| `maizehost storage cp <local-file> <drive>[/path]` | Uploads a file. A path that is empty or ends in `/` keeps the file's name. Big files go up in parts, 4 at a time; Ctrl-C stops and throws the upload away. |
+| `maizehost storage cp -r <local-folder> <drive>[/path]` | Uploads a folder and everything in it. |
+| `maizehost storage cp <drive>/<key> <local-path\|->` | Downloads a file (into a folder, to a new name, or to standard output with `-`). |
+| `maizehost storage rm <drive>/<key> … [-r] --yes` | Deletes files; `-r` deletes a folder and everything in it. |
+| `maizehost storage mv <drive>/<from> <drive>/<to>` | Moves or renames a file or folder inside a drive. |
+| `maizehost storage mkdir <drive>/<folder>/` | Makes an empty folder. |
+| `maizehost storage share <drive>/<key> [--hours 24]` | Makes a link anyone can download the file with, for 1 to 168 hours, and prints it **once**. |
+| `maizehost storage shares <drive>[/<key>]` | The share links, active ones first, with their downloads. |
+| `maizehost storage unshare <id>` | Turns a share link off. |
+| `maizehost storage usage` | Space used of your size, downloads this month, and each drive. |
+
+`cp` uploads when the first path is a file or folder on your computer, and downloads otherwise. Progress shows on
+standard error when it's a terminal.
+
+### `maizehost cache`
+
+Managed Redis [caches](caches.md). `<cache>` is a cache's name or id. Each command takes `--json`, which prints the
+API's answer as it is.
+
+| Command | What it does |
+|---|---|
+| `maizehost cache list` | The workspace's caches: name, version, plan, status, address. |
+| `maizehost cache plans` | The plans, their memory and monthly prices, and the Redis versions. |
+| `maizehost cache create <name> --plan <code> [--version V] [--region R] [--allow …] [--yes]` | Prints the price, with the region's connection gateway on its own line when this is its first cache; with `--yes` creates it and prints the token **once**. `--allow` is IPv4 addresses or ranges (comma-separated), `me` (the default) or `anywhere`. |
+| `maizehost cache show <cache>` | Its plan, status, address, port, allowed IPs, and the `rediss://` address apps use. |
+| `maizehost cache connect <cache> [--token-stdin] [-- redis-cli flags]` | Opens `redis-cli` (6 or later) with TLS. `redis-cli` asks for the token, or `--token-stdin` reads it from the first line of standard input and gives it to `redis-cli` for this run only. |
+| `maizehost cache allow <cache> <ip\|range\|me> [--remove]` | Adds an address to (or takes it off) the allowed IPs. |
+| `maizehost cache plan <cache> --plan <code> [--yes]` | Prints the price of the change; with `--yes` applies it. |
+| `maizehost cache token <cache> --yes` | Makes a new token and prints it once; the old one stops within about 10 minutes. |
+| `maizehost cache delete <cache> [--no-final-snapshot] --yes` | Deletes it, keeping a final snapshot unless told not to. |
+
+`create` and `plan` without `--yes` print the price, change nothing, and end with exit code 2.
+
+### `maizehost containers`
+
+[Containers](containers.md): your app from an image, run as one or more copies of a size. `<container>` is a
+container's name or id; `maizehost container` is the same command. Each command takes `--json`, which prints the API's
+answer as it is.
+
+| Command | What it does |
+|---|---|
+| `maizehost containers list` | The workspace's containers: status, copies running and wanted, size, image, region. |
+| `maizehost containers sizes [--region R]` | The sizes, their CPU, memory and prices for one copy (an hour and a month), and the public address's price. |
+| `maizehost containers deploy <name> --image IMG --port N (--size S \| --cpu N --memory MB) [--copies N] [--env K=V …] [--env-file F] [--region R] [--wait] [--yes]` | Prints the size and price (copies × the size, and the public address on its own line); with `--yes` deploys it. If it's already there, changes nothing and points to `update`. Images must be public for now. `--cpu` is in CPUs (e.g. 0.5), `--memory` in MB. |
+| `maizehost containers show <container>` | Status, copies running of wanted, image, size, port, and the settings' names (never their values). |
+| `maizehost containers update <container> [--image IMG] [--env K=V …] [--env-file F] [--unset-env K …] [--wait]` | A new image, or settings to add, change or remove; the others are kept. |
+| `maizehost containers scale <container> --copies N [--wait]` | How many copies run, 0 to 20 (0 pauses it; it's kept). |
+| `maizehost containers restart <container> [--wait]` | Starts fresh copies of the same image. |
+| `maizehost containers logs <container> [--since 1h] [--search TEXT] [--limit N] [--follow]` | Its log lines, oldest first; `--follow` prints new ones every 3 seconds until Ctrl-C. |
+| `maizehost containers delete <container> --yes` | Deletes it and stops every copy. |
+
+`deploy` without `--yes` prints the price, changes nothing, and ends with exit code 2. `--wait` waits until every copy
+is running (or, for 0 copies, until it's paused), for up to 10 minutes: it ends with exit code 1 on `FAILED` or
+`STOPPED`, or if it isn't there by then.
+
 ### `maizehost version`
 
 ```sh
@@ -721,9 +815,7 @@ Each command needs the token to have a scope:
 
 | Command | Scope |
 |---|---|
-| `login`, `functions list`, `functions show`, `versions`, `metrics` | `functions:read` |
-
-| `login`, `functions list`, `functions show`, `versions`, `secrets list` | `functions:read` |
+| `login`, `functions list`, `functions show`, `versions`, `metrics`, `secrets list` | `functions:read` |
 | `apis list`, `apis show`, `apis keys <slug>`, `apis usage` | `functions:read` |
 | `deploy` (the function and its APIs), `rollback`, `delete`, `secrets set`, `secrets delete` | `functions:deploy` |
 | `deploy` of a `maizehost.yaml` with `secrets:` (to check they're set) | `functions:read` as well |
@@ -733,7 +825,14 @@ Each command needs the token to have a scope:
 | `queues list`, `queues show` | `functions:read` |
 | `queues create`, `queues delete`, `queues redrive`, `queues purge`, `deploy` of a file with `queues:` | `functions:deploy` |
 | `queues send` | `functions:invoke` |
-
+| `db list`, `db plans`, `db show`, `db connect`, `db snapshots`, `db users list` | `databases:read` |
+| `db create`, `db resize`, `db restore`, `db allow`, `db snapshot`, `db reset-password`, `db delete`, `db users create`, `db users password`, `db users delete`, `db query`, `deploy` of a file with `databases:` | `databases:write` (and `databases:read`) |
+| `storage drives`, `storage ls`, `storage cp` (download), `storage shares`, `storage usage` | `storage:read` |
+| `storage create`, `storage delete`, `storage cp` (upload), `storage rm`, `storage mv`, `storage mkdir`, `storage share`, `storage unshare` | `storage:write` |
+| `cache list`, `cache plans`, `cache show`, `cache connect` | `caches:read` |
+| `cache create`, `cache allow`, `cache plan`, `cache token`, `cache delete` | `caches:write` (and `caches:read`) |
+| `containers list`, `containers sizes`, `containers show`, `containers logs` | `containers:read` |
+| `containers deploy`, `containers update`, `containers scale`, `containers restart`, `containers delete`, `deploy` of a file with `containers:` | `containers:write` (and `containers:read`) |
 | `domains list`, `domains show` | `functions:read` |
 | `domains add`, `domains remove` | `functions:deploy` |
 | `invoke` | `functions:invoke` |

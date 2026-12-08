@@ -125,6 +125,34 @@ Give each function its own folder and `maizehost.yaml`, and deploy each one in i
           message: "Staging build ${{ github.run_number }}"
 ```
 
+### A container, a new image on each push
+
+With a [container](../docs/containers.md) in `maizehost.yaml`, build and push the image tagged with the commit, point
+the file at it, and deploy. Its `secrets:` come from the step's environment:
+
+```yaml
+      - name: Build and push the image
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t ghcr.io/acme/web:${{ github.sha }} .
+          docker push ghcr.io/acme/web:${{ github.sha }}
+
+      - name: Use the new image
+        run: sed -i "s|image: ghcr.io/acme/web:.*|image: ghcr.io/acme/web:${{ github.sha }}|" maizehost.yaml
+
+      - uses: tekscopes/maizehost-cli/action@v1
+        with:
+          token: ${{ secrets.MAIZEHOST_TOKEN }}
+          message: "web ${{ github.sha }}"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}   # for secrets: [DATABASE_URL]
+```
+
+The Action doesn't confirm prices, so it never creates a container: deploy it once first, with
+`maizehost deploy --yes` on your computer. Images must be public for now.
+After that, each push only changes the image, and the Action's step fails if the container is missing. A token for
+this needs `containers:write` and `containers:read`.
+
 ### Pin the CLI version
 
 ```yaml

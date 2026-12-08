@@ -32,7 +32,8 @@ type app struct {
 	stdout, stderr io.Writer
 	stdin          io.Reader
 	getenv         func(string) string
-	configDir      func() (string, error) // the user config dir; credentials live in <dir>/maizehost/
+	lookupEnvFn    func(string) (string, bool) // containers' secrets in deploy; nil: getenv, where empty is unset
+	configDir      func() (string, error)      // the user config dir; credentials live in <dir>/maizehost/
 	workDir        func() (string, error)
 	httpClient     *http.Client
 	sleep          func(ctx context.Context, d time.Duration) error
@@ -46,6 +47,9 @@ type app struct {
 	latestURL string
 	now       func() time.Time
 	stderrTTY bool
+	// db connect (8 Dec 2026): how the database client (psql, mysql) is found and run; nil for the real ones.
+	lookPath  func(string) (string, error)
+	runClient func(ctx context.Context, path string, args, env []string) error
 
 	g globals
 }
@@ -65,6 +69,7 @@ func newApp() *app {
 		stderr:       os.Stderr,
 		stdin:        os.Stdin,
 		getenv:       os.Getenv,
+		lookupEnvFn:  os.LookupEnv,
 		configDir:    os.UserConfigDir,
 		workDir:      os.Getwd,
 		httpClient:   &http.Client{Timeout: 10 * time.Minute},
@@ -205,6 +210,20 @@ func (a *app) fail(err error) int {
 		after := " The APIs after it weren't tried."
 		if applyErr.queue {
 			after = " The queues after it, the function and the APIs weren't tried."
+		}
+		if applyErr.container {
+			note = "  No container was changed."
+			if len(applyErr.applied) > 0 {
+				note = "  Changed before it: " + strings.Join(applyErr.applied, ", ") + "."
+			}
+			after = " The containers after it, the queues, the function and the APIs weren't tried."
+		}
+		if applyErr.database {
+			note = "  No database was created."
+			if len(applyErr.applied) > 0 {
+				note = "  Created before it: " + strings.Join(applyErr.applied, ", ") + "."
+			}
+			after = " The databases after it, the queues, the function and the APIs weren't tried."
 		}
 		fmt.Fprintln(a.stderr, a.paint(a.colorErr, dim, note+after))
 	}
@@ -447,6 +466,10 @@ func init() {
 		{"alerts", "List, create, delete and test a function's alerts", alertsUsage, (*app).cmdAlerts},
 		{"queues", "List, make and delete queues; send, redrive and purge", queuesUsage, (*app).cmdQueues},
 		{"domains", "Serve an API or a function on your own domain", domainsUsage, (*app).cmdDomains},
+		{"db", "Managed PostgreSQL and MySQL databases: create, connect, back up", dbUsage, (*app).cmdDB},
+		{"storage", "Drives of files: upload, download, list, share", storageUsage, (*app).cmdStorage},
+		{"cache", "Managed Redis caches: create, connect, change plan", cacheUsage, (*app).cmdCache},
+		{"containers", "Run apps from an image: deploy, scale, update, logs", containersUsage, (*app).cmdContainers},
 		{"version", "Print the CLI's version", "maizehost version", (*app).cmdVersion},
 	}
 }
@@ -459,7 +482,7 @@ const globalUsage = `Global flags:
 
 func helpText() string {
 	var b strings.Builder
-	b.WriteString("maizehost deploys and manages MaizeHost functions.\n\nUsage: maizehost <command> [flags]\n\nCommands:\n")
+	b.WriteString("maizehost deploys and manages MaizeHost functions, containers, databases, storage and caches.\n\nUsage: maizehost <command> [flags]\n\nCommands:\n")
 	for _, c := range commands {
 		fmt.Fprintf(&b, "  %-10s %s\n", c.name, c.summary)
 	}
@@ -485,11 +508,11 @@ func (a *app) run(ctx context.Context, args []string) int {
 		fmt.Fprint(a.stderr, helpText())
 		return exitUsage
 	}
-	name := rest[0]
+	name := commandName(rest[0])
 	if name == "help" {
 		if len(rest) > 1 {
 			for _, c := range commands {
-				if c.name == rest[1] {
+				if c.name == commandName(rest[1]) {
 					fmt.Fprintln(a.stdout, c.usage+"\n\n"+globalUsage)
 					return exitOK
 				}
@@ -514,6 +537,14 @@ func (a *app) run(ctx context.Context, args []string) int {
 		return code
 	}
 	return a.fail(usageErr("unknown command %q. See maizehost --help.", name))
+}
+
+// commandName is the command an alias stands for (8 Dec 2026: container is containers).
+func commandName(name string) string {
+	if name == "container" {
+		return "containers"
+	}
+	return name
 }
 
 func (a *app) result(err error) int {

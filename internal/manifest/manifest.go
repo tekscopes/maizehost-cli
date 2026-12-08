@@ -1,7 +1,8 @@
 // Package manifest reads and checks maizehost.yaml, the file in a customer's repo that describes one function: its
 // name, runtime, handler, size, timeout, architecture, trigger, settings (env), the secrets it needs (names only) and
 // which files make up its code; the APIs (apis:) that put functions behind one address; and the queues (queues:) its
-// code sends messages to. A file may describe only APIs and queues.
+// code sends messages to; the managed databases (databases:) it uses; and the containers (containers:) to run. A file
+// may describe only APIs, queues, databases and containers.
 //
 // Every problem names the key and its line ("maizehost.yaml line 4: timeout must be a number of seconds"), and keys
 // we don't know are refused, so a typo never deploys silently with a default.
@@ -56,6 +57,11 @@ type Manifest struct {
 	APIs []API
 	// Queues are the file's queues:, in file order; nil when it has none. Deploy makes them match before the function.
 	Queues []Queue
+	// Databases are the file's databases:, in file order; nil when it has none. Deploy creates the missing ones first.
+	Databases []Database
+	// Containers are the file's containers:, in file order; nil when it has none. Deploy creates the missing ones and
+	// updates the others; it never deletes one (8 Dec 2026).
+	Containers []Container
 }
 
 // Network is one of the workspace's networks, by name, and which of its subnets the function goes in: Subnets is
@@ -117,7 +123,7 @@ var (
 )
 
 // The keys a maizehost.yaml can have, in the order the docs list them.
-var topKeys = []string{"function", "runtime", "handler", "size", "memory", "timeout", "architecture", "region", "network", "trigger", "env", "secrets", "include", "exclude", "apis", "queues"}
+var topKeys = []string{"function", "runtime", "handler", "size", "memory", "timeout", "architecture", "region", "network", "trigger", "env", "secrets", "include", "exclude", "apis", "queues", "databases", "containers"}
 
 // Load reads and checks the file at file.
 func Load(file string) (*Manifest, error) {
@@ -209,8 +215,8 @@ func (p *parser) pairs(n *yaml.Node, where string, each func(key string, k, v *y
 }
 
 func (p *parser) top(root *yaml.Node, m *Manifest) {
-	var sizeLine, memoryLine, apisLine, queuesLine, envLine, secretsLine int
-	var apisFine, queuesFine bool
+	var sizeLine, memoryLine, apisLine, queuesLine, databasesLine, containersLine, envLine, secretsLine int
+	var apisFine, queuesFine, databasesFine, containersFine bool
 	functionKeys := map[string]int{} // the keys that describe the function, and their lines: they need function
 	p.pairs(root, "", func(key string, k, v *yaml.Node) {
 		switch key {
@@ -273,6 +279,16 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 			before := len(p.problems)
 			m.Queues = p.queues(v)
 			queuesFine = len(p.problems) == before
+		case "databases":
+			databasesLine = k.Line
+			before := len(p.problems)
+			m.Databases = p.databases(v)
+			databasesFine = len(p.problems) == before
+		case "containers":
+			containersLine = k.Line
+			before := len(p.problems)
+			m.Containers = p.containers(v)
+			containersFine = len(p.problems) == before
 		default:
 			p.unknown(k, key, "", topKeys)
 		}
@@ -287,19 +303,19 @@ func (p *parser) top(root *yaml.Node, m *Manifest) {
 	}
 	switch {
 	case m.Function != "" || p.hasProblemAbout("function"):
-	case apisLine == 0 && queuesLine == 0:
-		p.add(0, "function is required: the function's name, e.g. function: orders-webhook (or describe only APIs with apis: or queues with queues:)")
+	case apisLine == 0 && queuesLine == 0 && databasesLine == 0 && containersLine == 0:
+		p.add(0, "function is required: the function's name, e.g. function: orders-webhook (or describe only APIs with apis:, queues with queues:, databases with databases: or containers with containers:)")
 	default:
 		// A file of APIs and queues only: nothing about a function, and every route names its function.
 		for key, line := range functionKeys {
 			p.add(line, "%s describes a function, but the file has no function: add function: <name>, or take %s out", key, key)
 		}
 		switch {
-		case len(m.APIs) > 0 || len(m.Queues) > 0:
-		case queuesLine == 0 && apisFine:
+		case len(m.APIs) > 0 || len(m.Queues) > 0 || len(m.Databases) > 0 || len(m.Containers) > 0:
+		case queuesLine == 0 && databasesLine == 0 && containersLine == 0 && apisFine:
 			p.add(apisLine, "apis lists no APIs and the file has no function: there's nothing to deploy")
-		case (apisLine == 0 || apisFine) && queuesFine:
-			p.add(max(apisLine, queuesLine), "the file has no function, and lists no APIs or queues: there's nothing to deploy")
+		case (apisLine == 0 || apisFine) && (queuesLine == 0 || queuesFine) && (databasesLine == 0 || databasesFine) && (containersLine == 0 || containersFine):
+			p.add(max(apisLine, queuesLine, databasesLine, containersLine), "the file has no function, and lists no APIs, queues, databases or containers: there's nothing to deploy")
 		}
 	}
 	p.routeFunctions(m)
