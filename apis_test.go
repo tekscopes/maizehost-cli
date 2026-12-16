@@ -164,7 +164,7 @@ func TestDeployStopsAtTheFirstRefusedAPI(t *testing.T) {
 	h.write("index.js", "x")
 	h.handle("POST", "/v1/functions/orders-read/deploy", 200, deployed)
 	h.handle("PUT", "/v1/apis/shop", 200, shopMade)
-	h.handle("PUT", "/v1/apis/admin-api", 400, `{"error":{"code":"invalid_request","message":"No function named orders-old in this workspace (route GET /x)."}}`)
+	h.handle("PUT", "/v1/apis/admin-api", 400, `{"error":{"code":"invalid_request","message":"No function named orders-old in this tenant (route GET /x)."}}`)
 	h.handle("PUT", "/v1/apis/third-api", 200, adminSame)
 
 	h.wantExit(h.run("deploy"), exitFailed)
@@ -172,7 +172,7 @@ func TestDeployStopsAtTheFirstRefusedAPI(t *testing.T) {
 		t.Fatalf("stdout %q", h.stdout.String())
 	}
 	errs := h.stderr.String()
-	if !strings.Contains(errs, "✗ API admin-api: No function named orders-old in this workspace (route GET /x).\n") ||
+	if !strings.Contains(errs, "✗ API admin-api: No function named orders-old in this tenant (route GET /x).\n") ||
 		!strings.Contains(errs, "Applied before it: shop. The APIs after it weren't tried.") || strings.Contains(errs, "deploy d-") {
 		t.Fatalf("stderr %q", errs)
 	}

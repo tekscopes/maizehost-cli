@@ -84,7 +84,7 @@ func (a *app) cmdLogin(ctx context.Context, args []string) error {
 		writeJSON(a.stdout, map[string]any{"loggedIn": true, "api": base, "functions": len(list.Functions), "credentials": path})
 		return nil
 	}
-	a.ok("Logged in to %s (%d %s in this workspace). The token is kept in %s.", base, len(list.Functions),
+	a.ok("Logged in to %s (%d %s in this tenant). The token is kept in %s.", base, len(list.Functions),
 		plural(len(list.Functions), "function", "functions"), path)
 	return nil
 }

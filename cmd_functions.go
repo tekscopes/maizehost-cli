@@ -16,7 +16,7 @@ import (
 const functionsUsage = `Usage: maizehost functions list
        maizehost functions show <name>
 
-list: the workspace's functions as a table. show: one function's settings.`
+list: the tenant's functions as a table. show: one function's settings.`
 
 const rollbackUsage = `Usage: maizehost rollback <name> <version> [--message TEXT]
 

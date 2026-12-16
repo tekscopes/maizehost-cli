@@ -1,7 +1,7 @@
 # Storage: drives of files
 
-A **drive** keeps files for your workspace: uploads from your apps, backups, downloads for your customers. You pick
-how much storage the workspace has (in GB) and pay per GB a month; **5 GB are free** for every workspace. Each month
+A **drive** keeps files for your tenant: uploads from your apps, backups, downloads for your customers. You pick
+how much storage the tenant has (in GB) and pay per GB a month; **5 GB are free** for every tenant. Each month
 you can download as much as your size for free.
 
 You can manage drives in the console under **Storage**, or with the CLI (`maizehost storage …`).
@@ -19,7 +19,7 @@ maizehost storage create shop
 ✓ Drive shop created · ACTIVE
 ```
 
-A drive's name is 3 to 63 lowercase letters, digits or `-`, unique in the workspace. A workspace's very first drive
+A drive's name is 3 to 63 lowercase letters, digits or `-`, unique in the tenant. A tenant's very first drive
 can take a few minutes to set up (`PROVISIONING`); uploads work once `maizehost storage drives` shows it `ACTIVE`.
 
 ## Paths

@@ -55,7 +55,7 @@ maizehost containers deploy web --image ghcr.io/acme/web:1.4 --port 8080 --size 
 - `--size` is a code from `maizehost containers sizes`. Or give `--cpu` (CPUs: 0.25, 0.5, 1, 2 or 4) and `--memory`
   (MB) as the list shows them.
 - `--copies` is how many copies run, 1 to 20 (default 1). Requests are shared between them.
-- `--region` picks where it runs (default your workspace's).
+- `--region` picks where it runs (default your tenant's).
 - If a container with that name is already there, `deploy` changes nothing and tells you to use `update`.
 
 ## Settings
@@ -114,7 +114,7 @@ come together, oldest first.
 
 ## In `maizehost.yaml`
 
-List containers under `containers:` and `maizehost deploy` makes the workspace match:
+List containers under `containers:` and `maizehost deploy` makes the tenant match:
 
 ```yaml
 containers:
@@ -130,7 +130,7 @@ containers:
 - A container that's missing is **created**: `deploy` prints its price first and creates nothing without `--yes`.
 - A container that's there gets the file's **image**, **copies** and **settings** when they differ. Its size and port
   stay as they are (`deploy` says so when the file differs).
-- `deploy` **never deletes** a container. One the workspace has that isn't in the file is left alone, with a hint.
+- `deploy` **never deletes** a container. One the tenant has that isn't in the file is left alone, with a hint.
 - `secrets:` are **names only**. `deploy` reads each value from the environment of the machine it runs on (in a
   pipeline, from the pipeline's secrets) and stops before changing anything when one isn't set.
 - When the file gives `env:` or `secrets:`, those are all the container's settings: a name the container has that

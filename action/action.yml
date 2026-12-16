@@ -8,7 +8,7 @@ branding:
 inputs:
   token:
     description: >-
-      A workspace access token (mzh_…) with the functions:deploy scope. Keep it in a secret,
+      A tenant access token (mzh_…) with the functions:deploy scope. Keep it in a secret,
       e.g. token: secrets.MAIZEHOST_TOKEN in an expression.
     required: true
   config:

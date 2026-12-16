@@ -92,10 +92,10 @@ name can be added again at any time.
 
 | | |
 |---|---|
-| Domains per workspace | 5 (contact us for more) |
+| Domains per tenant | 5 (contact us for more) |
 | A domain | Up to 253 characters: letters, digits and `-`, in parts joined by dots; given without `https://`, a path or a port |
 | Not allowed | IP addresses, wildcards (`*.example.com`) for now, and anything under `maizehost.com` |
-| One place at a time | A domain can be added to one workspace only. "already in use" means it's added elsewhere: if it's yours, contact us. |
+| One place at a time | A domain can be added to one tenant only. "already in use" means it's added elsewhere: if it's yours, contact us. |
 
 ## When it fails
 

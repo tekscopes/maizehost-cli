@@ -62,8 +62,8 @@ Copy this password now. It won't be shown again; you can reset it later.
 **Copy the password then**: it's never shown again, and we don't keep it anywhere you can read it. If you lose it,
 `maizehost db reset-password shop --yes` makes a new one.
 
-When your workspace needs to pay first, the answer gives a payment link instead, and the database is built once you
-pay (`AWAITING_PAYMENT` until then). The first database in a new workspace can take a few extra minutes while your
+When your tenant needs to pay first, the answer gives a payment link instead, and the database is built once you
+pay (`AWAITING_PAYMENT` until then). The first database in a new tenant can take a few extra minutes while your
 cloud is set up: the CLI waits and tries again by itself.
 
 | Flag | What it does |
@@ -73,7 +73,7 @@ cloud is set up: the CLI waits and tries again by itself.
 | `--version <v>` | `17` or `16` for PostgreSQL, `8.4` or `8.0` for MySQL. Default the newest. |
 | `--disk <GB>` | 20 GB or more. Default 20. |
 | `--auto-grow`, `--max-disk <GB>` | Let the disk grow by itself when nearly full, up to the ceiling (twice the disk by default). It's billed from when it grows. |
-| `--region <code>` | Where to create it. Default the workspace's. |
+| `--region <code>` | Where to create it. Default the tenant's. |
 | `--allow <list>` | Who may connect: IPv4 addresses or ranges, comma-separated; `me` (this computer's address, the default); or `anywhere`. |
 | `--yes` | Create it. |
 
@@ -199,7 +199,7 @@ maizehost db users delete shop reader --yes
 `read-only` can read the databases it's given; `read-write` can change them and their tables. A new user's
 password is shown once.
 
-Run one statement and see the rows (at most 1,000, for at most 30 seconds), as the admin:
+Run one statement and see the rows (at most 1,000, for at most 25 seconds), as the admin:
 
 ```sh
 maizehost db query shop "select id, total from orders order by id desc limit 5"
@@ -214,7 +214,7 @@ them.
 
 ## In `maizehost.yaml`
 
-Describe the databases your app needs, and `maizehost deploy` creates the ones your workspace doesn't have yet,
+Describe the databases your app needs, and `maizehost deploy` creates the ones your tenant doesn't have yet,
 before anything else:
 
 ```yaml

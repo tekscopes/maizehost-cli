@@ -180,7 +180,7 @@ A new API says `✓ API shop made · …`. If an API is refused, the deploy stop
 before it (the function, deployed first, stays deployed; the refused API stays as it was):
 
 ```
-✗ API admin: No function named orders-old in this workspace.
+✗ API admin: No function named orders-old in this tenant.
   Applied before it: shop. The APIs after it weren't tried.
 ```
 
@@ -194,7 +194,7 @@ before it (the function, deployed first, stays deployed; the refused API stays a
 | `--only queues` | Apply only the queues: nothing is packed or deployed. |
 | `--only databases` | Create only the missing databases under `databases:`: nothing is packed or deployed. |
 | `--only containers` | Deploy only the containers under `containers:`: create the missing ones, update the others. Nothing is packed. |
-| `--yes` | Create the databases under `databases:` and the containers under `containers:` that the workspace doesn't have yet. Without it, a deploy that would create one prints the price and changes nothing. See [Databases](databases.md#in-maizehostyaml) and [Containers](containers.md#in-maizehostyaml). |
+| `--yes` | Create the databases under `databases:` and the containers under `containers:` that the tenant doesn't have yet. Without it, a deploy that would create one prints the price and changes nothing. See [Databases](databases.md#in-maizehostyaml) and [Containers](containers.md#in-maizehostyaml). |
 | `--dry-run` | Check the config, build the zip and print what each queue and API would be, but change nothing. The zip is written to `.maizehost/build.zip`. |
 
 A config with only `apis:` and `queues:` (no `function:`) applies them and packs nothing.
@@ -212,7 +212,7 @@ Good to know:
   `--json`). A function's first deploy can't check (it doesn't exist yet): it deploys and lists the secrets to set
   next, and `--json` adds `"secretsToSet": ["STRIPE_KEY"]`.
 - **The same files always give the same zip** (files in order, fixed timestamps).
-- Zips up to 5 MB go in one request. Bigger ones are uploaded first, up to your workspace's code limit (100 MB by
+- Zips up to 5 MB go in one request. Bigger ones are uploaded first, up to your tenant's code limit (100 MB by
   default).
 
 With `--json`, the answer is one line:
@@ -235,7 +235,7 @@ With `--json`, the answer is one line:
   `unchanged`):
 
 ```json
-{"error":{"code":"invalid_request","message":"API admin: No function named orders-old in this workspace.","api":"admin","applied":["shop"],"deployed":{"function":"orders-webhook","version":7,"url":"https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07","deployId":"3c1e5f0a-9a57-4c55-8f3e-2b0f1d6c7e11","unchanged":false}}}
+{"error":{"code":"invalid_request","message":"API admin: No function named orders-old in this tenant.","api":"admin","applied":["shop"],"deployed":{"function":"orders-webhook","version":7,"url":"https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07","deployId":"3c1e5f0a-9a57-4c55-8f3e-2b0f1d6c7e11","unchanged":false}}}
 ```
 
 ### `maizehost functions list`
@@ -540,7 +540,7 @@ maizehost alerts create orders --metric errors --threshold 5 --window 15 \
 | `--threshold <n>` | Required. The value that fires the alert: a whole number for `errors` and `throttles`, up to `100` for `error_rate`, up to `900000` (ms) for `duration_p95`. |
 | `--window <min>` | The minutes the metric is read over: `5`, `15` (default) or `60`. |
 | `--name` | What to call it. By default, what it watches ("5 or more errors in 15 minutes"). |
-| `--email` | An address to email. Repeat it, or separate addresses with commas; 10 at most. The workspace owner always gets a notice in the console. |
+| `--email` | An address to email. Repeat it, or separate addresses with commas; 10 at most. The tenant owner always gets a notice in the console. |
 | `--webhook` | A public `https` address we POST each alert to, signed. |
 
 With `--webhook`, the webhook's secret (`whsec_…`) is printed **once**: alone on standard output, with a note on
@@ -593,7 +593,7 @@ maizehost queues create orders [--visibility-timeout 90] [--retention-hours 96] 
 | `--visibility-timeout <sec>` | Seconds a message being handled is hidden from others: 0 to 43200, default 30. At least the timeout of each function on the queue. |
 | `--retention-hours <h>` | Hours an unhandled message is kept: 1 to 336, default 96. |
 | `--max-receives <n>` | Failed tries before a message moves to the holding queue: 1 to 50, default 5. |
-| `--region <code>` | Where to make it; default the workspace's. |
+| `--region <code>` | Where to make it; default the tenant's. |
 
 #### `maizehost queues show`
 
@@ -666,7 +666,7 @@ Add this DNS record at your DNS host:
 For a bare domain (`example.com`) it adds a note: use your DNS host's ALIAS, ANAME or CNAME-flattening record.
 
 Give exactly one of `--api` and `--function`. On this command `--api` takes the API's slug; `--api https://…` is
-still the API address, as on every command. A workspace can have 5 domains.
+still the API address, as on every command. A tenant can have 5 domains.
 
 #### `maizehost domains list`
 
@@ -704,7 +704,7 @@ Managed PostgreSQL and MySQL [databases](databases.md). `<db>` is a database's n
 
 | Command | What it does |
 |---|---|
-| `maizehost db list` | The workspace's databases: name, engine and version, plan, disk, status, address. |
+| `maizehost db list` | The tenant's databases: name, engine and version, plan, disk, status, address. |
 | `maizehost db plans` | The engines and versions, the plans and their monthly prices, the disk price. |
 | `maizehost db create <name> --engine postgres\|mysql --plan <code> [--version V] [--disk GB] [--auto-grow] [--max-disk GB] [--region R] [--allow …] [--yes]` | Prints the price; with `--yes` creates it and prints the admin password **once**. `--allow` is IPv4 addresses or ranges (comma-separated), `me` (the default) or `anywhere`. |
 | `maizehost db show <db>` | Its plan, disk, status, address, port, database, user, allowed IPs and backups, and a ready `psql` line. |
@@ -718,7 +718,7 @@ Managed PostgreSQL and MySQL [databases](databases.md). `<db>` is a database's n
 | `maizehost db reset-password <db> --yes` | Makes a new admin password and prints it once. |
 | `maizehost db delete <db> --yes [--no-final-snapshot]` | Deletes it, keeping a final snapshot unless told not to. Refused while deletion protection is on. |
 | `maizehost db users list\|create\|password\|delete <db> [<username>]` | The database's users: `create` takes `--role read-write\|read-only` and `--databases a,b`, and prints the password once; `password` and `delete` need `--yes`. |
-| `maizehost db query <db> "<sql>" [--database D] [--write] [--file FILE]` | Runs one statement as the admin and prints the rows (at most 1,000, 30 seconds). Read-only unless `--write`. |
+| `maizehost db query <db> "<sql>" [--database D] [--write] [--file FILE]` | Runs one statement as the admin and prints the rows (at most 1,000, 25 seconds). Read-only unless `--write`. |
 
 `create`, `restore` and `resize` without `--yes` print the price, change nothing, and end with exit code 2.
 
@@ -729,7 +729,7 @@ ending in `/`. Each command takes `--json`.
 
 | Command | What it does |
 |---|---|
-| `maizehost storage drives` | The workspace's drives: name, region, status, space used, files. |
+| `maizehost storage drives` | The tenant's drives: name, region, status, space used, files. |
 | `maizehost storage create <drive> [--region R]` | Makes a drive. |
 | `maizehost storage delete <drive> [--force] --yes` | Deletes an empty drive; with `--force`, with every file in it. |
 | `maizehost storage ls <drive>[/folder/] [--search TEXT]` | Its folders and files: name, size, last changed. |
@@ -754,7 +754,7 @@ API's answer as it is.
 
 | Command | What it does |
 |---|---|
-| `maizehost cache list` | The workspace's caches: name, version, plan, status, address. |
+| `maizehost cache list` | The tenant's caches: name, version, plan, status, address. |
 | `maizehost cache plans` | The plans, their memory and monthly prices, and the Redis versions. |
 | `maizehost cache create <name> --plan <code> [--version V] [--region R] [--allow …] [--yes]` | Prints the price, with the region's connection gateway on its own line when this is its first cache; with `--yes` creates it and prints the token **once**. `--allow` is IPv4 addresses or ranges (comma-separated), `me` (the default) or `anywhere`. |
 | `maizehost cache show <cache>` | Its plan, status, address, port, allowed IPs, and the `rediss://` address apps use. |
@@ -774,7 +774,7 @@ answer as it is.
 
 | Command | What it does |
 |---|---|
-| `maizehost containers list` | The workspace's containers: status, copies running and wanted, size, image, region. |
+| `maizehost containers list` | The tenant's containers: status, copies running and wanted, size, image, region. |
 | `maizehost containers sizes [--region R]` | The sizes, their CPU, memory and prices for one copy (an hour and a month), and the public address's price. |
 | `maizehost containers deploy <name> --image IMG --port N (--size S \| --cpu N --memory MB) [--copies N] [--env K=V …] [--env-file F] [--region R] [--wait] [--yes]` | Prints the size and price (copies × the size, and the public address on its own line); with `--yes` deploys it. If it's already there, changes nothing and points to `update`. Images must be public for now. `--cpu` is in CPUs (e.g. 0.5), `--memory` in MB. |
 | `maizehost containers show <container>` | Status, copies running of wanted, image, size, port, and the settings' names (never their values). |

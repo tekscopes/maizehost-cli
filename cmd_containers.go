@@ -50,7 +50,7 @@ adds or changes the settings it's given and keeps the others; --unset-env remove
   --env K=V        a setting; give it again for more
   --env-file FILE  settings from a file of K=V lines (# comments; --env wins over the file)
   --unset-env K    update: remove a setting; give it again for more
-  --region         where to create it (default the workspace's)
+  --region         where to create it (default the tenant's)
   --wait           wait until every copy is running (or paused, for 0 copies), or it fails; up to 10 minutes
   --since          logs: a time (2026-12-08T10:00:00Z) or a span back from now: 30s, 15m, 1h, 2d
   --search         logs: only lines with this text

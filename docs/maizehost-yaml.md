@@ -7,7 +7,7 @@
 `maizehost init` writes one with comments. A full example:
 
 ```yaml
-function: orders-webhook        # the function's name in your workspace
+function: orders-webhook        # the function's name in your tenant
 runtime: nodejs20               # or "Node.js 20"
 handler: index.handler
 size: small                     # or memory: 256 (not both)
@@ -57,14 +57,14 @@ Unknown keys are an error, so a typo doesn't go unnoticed. Errors name the line:
 
 ### `function`
 
-The function's name in your workspace: 1 to 64 letters, digits, hyphens (`-`) or underscores (`_`).
+The function's name in your tenant: 1 to 64 letters, digits, hyphens (`-`) or underscores (`_`).
 
-The name is how the CLI and the API find the function. If the workspace has no function by this name, the first
+The name is how the CLI and the API find the function. If the tenant has no function by this name, the first
 deploy makes it. If it has one, the deploy changes it. Renaming in the file means a **new** function.
 
 ### `runtime`
 
-Our id or our name, from this list (your workspace may offer fewer):
+Our id or our name, from this list (your tenant may offer fewer):
 
 | id | name |
 |---|---|
@@ -108,7 +108,7 @@ Give one of them, not both. Without either, a new function gets 128 MB.
 | `large` | 1 GB |
 | `x-large` | 2 GB |
 
-These are the standard sizes; the console's size list shows the ones your workspace offers. Or set the memory
+These are the standard sizes; the console's size list shows the ones your tenant offers. Or set the memory
 directly in MB:
 
 ```yaml
@@ -116,12 +116,12 @@ memory: 768
 ```
 
 More memory also means more CPU, so a function that does heavy work often finishes faster with more. The most a
-function can have is 3008 MB unless your workspace's limit says otherwise (see [Limits](limits.md)).
+function can have is 3008 MB unless your tenant's limit says otherwise (see [Limits](limits.md)).
 
 ### `timeout`
 
 How many seconds one run may take before it's stopped. A whole number. A new function gets 30 seconds. The most is
-300 seconds unless your workspace's limit says otherwise.
+300 seconds unless your tenant's limit says otherwise.
 
 ### `architecture`
 
@@ -135,7 +135,7 @@ Leave it out to keep what the function has (`x86` for a new one).
 
 ### `region`
 
-Where a new function runs: a region's code from the console's region list. Leave it out to use your workspace's
+Where a new function runs: a region's code from the console's region list. Leave it out to use your tenant's
 default region.
 
 The region is only used when the function is **made**. Changing it later has no effect. To move a function, delete
@@ -165,7 +165,7 @@ handler: index.handler
 network: { name: main, subnets: private }
 ```
 
-- **Which network.** One of your workspace's networks (Networks in the console), by name, in the same region as
+- **Which network.** One of your tenant's networks (Networks in the console), by name, in the same region as
   the function. Two networks with the same name? Use the API with the network's id instead.
 - **Which subnets.** `private` puts the function in every private subnet of the network, `public` in every public
   one, or list the subnets' ids: `subnets: [6f1c…, 9a2e…]`. Two or more subnets in different zones keep it running if
@@ -276,7 +276,7 @@ env:
 - When `env` is in the file, it **replaces** all the function's settings: a name you take out of the file is removed
   from the function.
 - Leave `env` out to keep the settings the function has (for example ones you set in the console).
-- A function can have up to 50 settings unless your workspace's limit says otherwise.
+- A function can have up to 50 settings unless your tenant's limit says otherwise.
 - Values are text. Quote numbers and `true`/`false` if you want them kept exactly as written.
 
 Every change to `env` makes a new version.
@@ -396,7 +396,7 @@ specially. A route's settings:
 
 | Key | Default | What it is |
 |---|---|---|
-| `function` | this file's `function` | The function that answers, by name, in the same workspace. **Required** when the file has no `function`. |
+| `function` | this file's `function` | The function that answers, by name, in the same tenant. **Required** when the file has no `function`. |
 | `auth` | `none` | `none`, `key` (an API key in `X-Api-Key`) or `jwt` (a sign-in token; needs the API's `jwt`). |
 | `scopes` | none | With `auth: jwt`: scopes the token must have, e.g. `[orders:write]`. |
 | `target` | `live` | Which version runs: `live` or a kept version's number, e.g. `3`. |
@@ -429,7 +429,7 @@ Problems are named by their line, like everything else in the file:
 
 ### `queues`
 
-Queues the workspace should have. `maizehost deploy` makes each one that doesn't exist, and changes each one that
+Queues the tenant should have. `maizehost deploy` makes each one that doesn't exist, and changes each one that
 does to match the file, **before** the function, in the file's order. The guide is [Queues](queues.md).
 
 ```yaml
@@ -448,13 +448,13 @@ queues:
 
 - A setting left out keeps the queue's value (a new queue gets the default).
 - Leaving a queue out of the file doesn't delete it. Delete it with `maizehost queues delete <name> --yes`.
-- A new queue is made in the file's `region`, or the workspace's.
+- A new queue is made in the file's `region`, or the tenant's.
 - A file may have only `queues:` (and `apis:`), with no function.
 - `maizehost deploy --only queues` applies only the queues; `--dry-run` prints what each would be.
 
 ### `databases`
 
-Managed PostgreSQL and MySQL databases the workspace should have. `maizehost deploy` creates each one that doesn't
+Managed PostgreSQL and MySQL databases the tenant should have. `maizehost deploy` creates each one that doesn't
 exist yet, **before anything else**, in the file's order. It prints each one's monthly price first and creates
 nothing without `--yes` (add it in a pipeline). The guide is [Databases](databases.md).
 
@@ -467,7 +467,7 @@ databases:
     disk: 20                    # GB, 20 or more (default 20)
     autoGrow: true              # let the disk grow by itself when nearly full
     maxDisk: 100                # ...up to this many GB (default twice the disk)
-    region: <code>              # where to create it (default the file's region, else the workspace's)
+    region: <code>              # where to create it (default the file's region, else the tenant's)
     allowedIps: [me, 203.0.113.0/24]   # who may connect; left out or [] means any address
 ```
 
@@ -496,7 +496,7 @@ containers:
     copies: 2                   # how many copies run, 0 to 20 (left out: kept; 1 for a new one)
     env: { LOG_LEVEL: info }    # settings, with their values
     secrets: [DATABASE_URL]     # names only: deploy reads each value from its own environment
-    region: <code>              # where to create it (default the file's region, else the workspace's)
+    region: <code>              # where to create it (default the file's region, else the tenant's)
 ```
 
 - `secrets:` are never values. In a pipeline, give each one to the deploy step as an environment variable from the

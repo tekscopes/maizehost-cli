@@ -21,7 +21,7 @@ const (
 	containerSizes = `{"sizes":[{"code":"small","name":"Small","cpu":0.25,"memory":512,"hourlyUsd":0.0125,"monthlyUsd":9.13},` +
 		`{"code":"medium","name":"Medium","cpu":0.5,"memory":1024,"hourlyUsd":0.025,"monthlyUsd":18.25}],` +
 		`"region":"lagos","regionName":"Lagos","publicAddressHourlyUsd":0.005,"publicAddressMonthlyUsd":3.65}`
-	noContainer = `{"error":{"code":"not_found","message":"There's no container web in this workspace."}}`
+	noContainer = `{"error":{"code":"not_found","message":"There's no container web in this tenant."}}`
 )
 
 func bodyOf(t *testing.T, r recorded) map[string]any {
@@ -81,9 +81,9 @@ func TestContainersListSizesShow(t *testing.T) {
 	if strings.Contains(h.stdout.String(), "\nURL") {
 		t.Fatalf("a null url was shown: %q", h.stdout.String())
 	}
-	h.handle("GET", "/v1/containers/nope", 404, `{"error":{"code":"not_found","message":"There's no container nope in this workspace."}}`)
+	h.handle("GET", "/v1/containers/nope", 404, `{"error":{"code":"not_found","message":"There's no container nope in this tenant."}}`)
 	h.wantExit(h.run("containers", "show", "nope"), exitFailed)
-	if !strings.Contains(h.stderr.String(), "There's no container nope in this workspace.") {
+	if !strings.Contains(h.stderr.String(), "There's no container nope in this tenant.") {
 		t.Fatalf("stderr %q", h.stderr.String())
 	}
 }

@@ -28,7 +28,7 @@ Good to know:
   separate steps.
 - **Build first.** If your code needs building (`npm ci && npm run build`, `pip install -r requirements.txt -t .`),
   do it in a step before the deploy, and point `include` at what the build produced.
-- **Tokens act as the person who made them.** If that person leaves the workspace, the token stops working. Make
+- **Tokens act as the person who made them.** If that person leaves the tenant, the token stops working. Make
   pipeline tokens from an account that will stay, and give them an expiry you'll remember to renew.
 
 ## GitHub Actions

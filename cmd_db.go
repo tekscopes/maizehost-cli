@@ -56,7 +56,7 @@ password and goes to the client for this run only: it's never stored. Flags afte
   --version       the engine's version, e.g. 17 or 8.4 (default the newest)
   --disk          the disk in GB (20 or more; create's default 20). resize grows it only, by 10% or more.
   --auto-grow     let the disk grow by itself when nearly full, up to --max-disk (twice the disk by default)
-  --region        where to create it (default the workspace's)
+  --region        where to create it (default the tenant's)
   --allow         who may connect: IPv4 addresses or ranges, comma-separated, me (this computer's address) or
                   anywhere. create's default is me.
   --name          create: the database's name; restore: the new database's name; snapshot: the snapshot's label
@@ -72,7 +72,7 @@ Users (as the admin's tools allow):
   maizehost db users password <db> <username> --yes
   maizehost db users delete <db> <username> --yes
 
-query runs one statement as the admin and prints the rows (at most 1,000; 30 seconds at most). It's read-only
+query runs one statement as the admin and prints the rows (at most 1,000; 25 seconds at most). It's read-only
 unless you add --write.`
 
 // ---------------------------------------------------------------- answers

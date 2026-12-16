@@ -19,7 +19,7 @@ import (
 const deployUsage = `Usage: maizehost deploy [-f maizehost.yaml] [--message TEXT] [--commit ID] [--only function|apis|queues|databases|containers] [--dry-run] [--yes]
 
 Reads and checks maizehost.yaml and packs the included files into a zip (the same files always give the same zip).
-First creates each database under databases: that the workspace doesn't have yet: it prints each one's price and
+First creates each database under databases: that the tenant doesn't have yet: it prints each one's price and
 creates nothing without --yes. An existing database is never changed. Then deploys each container under
 containers: that's missing (priced first; --yes confirms) and changes the image, copies and settings of the ones
 that are there; it never deletes a container. A container's secrets: are names: each value is read from this

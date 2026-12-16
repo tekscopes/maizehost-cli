@@ -32,7 +32,7 @@ queues under queues: in maizehost.yaml and maizehost deploy makes them before th
                         timeout of each function on the queue)
   --retention-hours     hours an unhandled message is kept (1 to 336, default 96)
   --max-receives        failed tries before a message is held (1 to 50, default 5)
-  --region              where to make it (default the workspace's)
+  --region              where to make it (default the tenant's)
   --body TEXT           the message (else --file, else standard input)
   --file FILE           read the message from a file
   --delay SEC           wait this long (0 to 900) before the message can be handled

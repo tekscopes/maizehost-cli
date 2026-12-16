@@ -27,7 +27,7 @@ threshold it fires and we tell you once; when it's back under, we tell you it's 
                 up to 900000 (ms) for duration_p95
   --window      minutes read: 5, 15 (default) or 60
   --name        what to call it (default: what it watches)
-  --email       an address to email; repeat it, or separate addresses with commas (10 at most). The workspace
+  --email       an address to email; repeat it, or separate addresses with commas (10 at most). The tenant
                 owner always gets a notice.
   --webhook     a public https address we POST to, signed with X-Maizehost-Signature
   --yes         confirms delete

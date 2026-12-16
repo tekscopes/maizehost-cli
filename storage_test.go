@@ -389,9 +389,9 @@ func TestStorageDownload(t *testing.T) {
 			t.Fatalf("a part file was left: %s", e.Name())
 		}
 	}
-	h.handle("GET", "/v1/drives/shop/download-url", 404, `{"error":{"code":"not_found","message":"There's no drive shop in this workspace."}}`)
+	h.handle("GET", "/v1/drives/shop/download-url", 404, `{"error":{"code":"not_found","message":"There's no drive shop in this tenant."}}`)
 	h.wantExit(h.run("storage", "cp", "shop/a.jpg", "x.jpg"), exitFailed)
-	if !strings.Contains(h.stderr.String(), "There's no drive shop in this workspace.") {
+	if !strings.Contains(h.stderr.String(), "There's no drive shop in this tenant.") {
 		t.Fatalf("stderr %q", h.stderr.String())
 	}
 }

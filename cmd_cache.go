@@ -41,7 +41,7 @@ Flags after -- go to redis-cli.
 
   --plan          a plan code (maizehost cache plans)
   --version       Redis's version (default the newest)
-  --region        where to create it (default the workspace's)
+  --region        where to create it (default the tenant's)
   --allow         who may connect: IPv4 addresses or ranges, comma-separated, me (this computer's address) or
                   anywhere. create's default is me.
   --remove        allow: take the address off the list instead
@@ -332,7 +332,7 @@ func (a *app) cachePlans(ctx context.Context) error {
 	fmt.Fprintln(a.stdout, "\nThe first cache in a region also starts that region's connection gateway, shared by all your caches there;")
 	fmt.Fprintln(a.stdout, "maizehost cache create shows its price.")
 	if p.MaxPerWorkspace != nil {
-		fmt.Fprintf(a.stdout, "At most %d caches per workspace.\n", *p.MaxPerWorkspace)
+		fmt.Fprintf(a.stdout, "At most %d caches per tenant.\n", *p.MaxPerWorkspace)
 	}
 	return nil
 }

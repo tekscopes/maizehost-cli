@@ -10,12 +10,12 @@ import (
 
 const (
 	sessionsCache = `{"cacheId":"c-1","name":"sessions","engine":"REDIS","engineLabel":"Redis","version":"7.1","planCode":"cache-small",` +
-		`"plan":{"name":"Small","memoryGb":1.4},"region":"lagos","status":"AVAILABLE","host":"sessions-k2p9.cache.maizehost.com","port":6379,` +
-		`"tls":true,"allowedCidrs":["203.0.113.7"],"connection":{"host":"sessions-k2p9.cache.maizehost.com","port":6379,"tls":true},` +
-		`"connectionStrings":{"url":"rediss://default:<token>@sessions-k2p9.cache.maizehost.com:6379"},"createdAt":"2026-12-08T09:00:00Z"}`
+		`"plan":{"name":"Small","memoryGb":1.4},"region":"lagos","status":"AVAILABLE","host":"sessions-k2p9.db.maizehost.com","port":6379,` +
+		`"tls":true,"allowedCidrs":["203.0.113.7"],"connection":{"host":"sessions-k2p9.db.maizehost.com","port":6379,"tls":true},` +
+		`"connectionStrings":{"url":"rediss://default:<token>@sessions-k2p9.db.maizehost.com:6379"},"createdAt":"2026-12-08T09:00:00Z"}`
 	cacheQuoteJSON = `{"planCode":"cache-small","planName":"Small","memoryGb":1.4,"change":"CREATE","monthlyUsd":37.38,"frontMonthlyUsd":25.00,` +
 		`"frontChargedNowUsd":19.35,"currency":"USD","chargedNowUsd":48.29,"nextChargeOn":"2027-01-01"}`
-	cacheCreated = `{"cacheId":"c-1","name":"sessions","status":"PROVISIONING","host":"sessions-k2p9.cache.maizehost.com",` +
+	cacheCreated = `{"cacheId":"c-1","name":"sessions","status":"PROVISIONING","host":"sessions-k2p9.db.maizehost.com",` +
 		`"token":"redis-Token-Once-1","tokenNote":"Copy this token now."}`
 )
 
@@ -23,7 +23,7 @@ func TestCacheListAndPlans(t *testing.T) {
 	h := newHarness(t)
 	h.handle("GET", "/v1/caches", 200, `{"caches":[`+sessionsCache+`]}`)
 	h.wantExit(h.run("cache", "list"), exitOK)
-	for _, want := range []string{"sessions", "Redis 7.1", "cache-small", "AVAILABLE", "sessions-k2p9.cache.maizehost.com"} {
+	for _, want := range []string{"sessions", "Redis 7.1", "cache-small", "AVAILABLE", "sessions-k2p9.db.maizehost.com"} {
 		if !strings.Contains(h.stdout.String(), want) {
 			t.Fatalf("list %q lacks %q", h.stdout.String(), want)
 		}
@@ -76,7 +76,7 @@ func TestCacheCreateShowsTheGatewayAndNeedsYes(t *testing.T) {
 		t.Fatalf("requests %+v body %s", reqs, reqs[len(reqs)-1].Body)
 	}
 	out = h.stdout.String()
-	if !strings.Contains(out, "✓ Cache sessions created · PROVISIONING (setting up, up to 15 minutes) · sessions-k2p9.cache.maizehost.com") ||
+	if !strings.Contains(out, "✓ Cache sessions created · PROVISIONING (setting up, up to 15 minutes) · sessions-k2p9.db.maizehost.com") ||
 		!strings.Contains(out, "Token: redis-Token-Once-1") {
 		t.Fatalf("stdout %q", out)
 	}
@@ -113,15 +113,15 @@ func TestCacheShow(t *testing.T) {
 	h.handle("GET", "/v1/caches/sessions", 200, sessionsCache)
 	h.wantExit(h.run("cache", "show", "sessions"), exitOK)
 	out := h.stdout.String()
-	for _, want := range []string{"Redis 7.1", "cache-small (1.4 GB)", "sessions-k2p9.cache.maizehost.com", "6379", "TLS", "203.0.113.7",
-		"maizehost cache connect sessions", "rediss://default:<token>@sessions-k2p9.cache.maizehost.com:6379"} {
+	for _, want := range []string{"Redis 7.1", "cache-small (1.4 GB)", "sessions-k2p9.db.maizehost.com", "6379", "TLS", "203.0.113.7",
+		"maizehost cache connect sessions", "rediss://default:<token>@sessions-k2p9.db.maizehost.com:6379"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("show %q lacks %q", out, want)
 		}
 	}
-	h.handle("GET", "/v1/caches/nope", 404, `{"error":{"code":"not_found","message":"There's no cache nope in this workspace."}}`)
+	h.handle("GET", "/v1/caches/nope", 404, `{"error":{"code":"not_found","message":"There's no cache nope in this tenant."}}`)
 	h.wantExit(h.run("cache", "show", "nope"), exitFailed)
-	if !strings.Contains(h.stderr.String(), "There's no cache nope in this workspace.") {
+	if !strings.Contains(h.stderr.String(), "There's no cache nope in this tenant.") {
 		t.Fatalf("stderr %q", h.stderr.String())
 	}
 }
@@ -133,7 +133,7 @@ func TestCacheConnect(t *testing.T) {
 	f.install(h)
 	h.app.stdin = strings.NewReader("redis-Secret-2\nPING\n")
 	h.wantExit(h.run("cache", "connect", "sessions", "--token-stdin", "--", "-n", "2"), exitOK)
-	want := "--tls|--sni|sessions-k2p9.cache.maizehost.com|-h|sessions-k2p9.cache.maizehost.com|-p|6379|-n|2"
+	want := "--tls|--sni|sessions-k2p9.db.maizehost.com|-h|sessions-k2p9.db.maizehost.com|-p|6379|-n|2"
 	if f.path != "/usr/bin/redis-cli" || strings.Join(f.args, "|") != want {
 		t.Fatalf("ran %s %q", f.path, f.args)
 	}
@@ -154,7 +154,7 @@ func TestCacheConnect(t *testing.T) {
 	// No redis-cli: how to get it, and the address apps use, without any token.
 	f.missing = true
 	h.wantExit(h.run("cache", "connect", "sessions"), exitFailed)
-	if s := h.stderr.String(); !strings.Contains(s, "redis-cli isn't installed") || !strings.Contains(s, "rediss://default:<token>@sessions-k2p9.cache.maizehost.com:6379") {
+	if s := h.stderr.String(); !strings.Contains(s, "redis-cli isn't installed") || !strings.Contains(s, "rediss://default:<token>@sessions-k2p9.db.maizehost.com:6379") {
 		t.Fatalf("stderr %q", s)
 	}
 	h.app.stdin = strings.NewReader("\n")

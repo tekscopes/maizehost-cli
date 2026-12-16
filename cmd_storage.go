@@ -45,7 +45,7 @@ empty or ends in / keeps the file's (or folder's) own name: cp report.pdf shop/d
 cp -r site shop/ makes site/…. Any other path is the new name. Big files go up in parts, 4 at a time. Ctrl-C stops
 an upload and throws away what was sent. Downloading to - writes the file to standard output.
 
-  --region   create: where to make the drive (default the workspace's)
+  --region   create: where to make the drive (default the tenant's)
   --force    delete: delete the drive even when it has files, and every file in it
   --search   ls: only names starting with this text
   -r         cp: upload a folder and everything in it; rm: delete a folder and everything in it

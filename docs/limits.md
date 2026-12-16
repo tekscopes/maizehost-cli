@@ -1,11 +1,11 @@
 # Limits
 
-Each workspace has limits on its functions. These are the standard ones. If you need more, contact us and we can
-raise them for your workspace.
+Each tenant has limits on its functions. These are the standard ones. If you need more, contact us and we can
+raise them for your tenant.
 
 ## Where to see yours
 
-The console shows your workspace's function limits and how many functions you have. When something would go over a
+The console shows your tenant's function limits and how many functions you have. When something would go over a
 limit, the deploy is refused before anything changes, and the message names the
 limit:
 
@@ -19,7 +19,7 @@ In the API, that's a `400` with the code `limit_reached`.
 
 | Limit | Standard | When you go over it |
 |---|---|---|
-| Functions per workspace | 50 | "You can have up to 50 functions. Delete one, or contact us to raise the limit." |
+| Functions per tenant | 50 | "You can have up to 50 functions. Delete one, or contact us to raise the limit." |
 | Timeout | 300 seconds | "The timeout can be at most 300 seconds." |
 | Memory | 3008 MB | "Memory can be at most 3008 MB." |
 | Code (the zip) | 100 MB | The upload is refused. |
@@ -67,7 +67,7 @@ At `https://<slug>.fn.maizehost.com` (see [APIs](apis.md)):
 
 | Limit | Standard |
 |---|---|
-| APIs per workspace | 20 |
+| APIs per tenant | 20 |
 | Routes per API | 100 |
 | Keys per API | 50 |
 | Calls a second, when the API sets no rate limit | 50 (`429` "Too many requests. Try again shortly.") |
@@ -81,7 +81,7 @@ See [Queues](queues.md):
 
 | Limit | Standard |
 |---|---|
-| Queues per workspace | 20 ("You can have up to 20 queues. Delete one, or contact us to raise the limit.") |
+| Queues per tenant | 20 ("You can have up to 20 queues. Delete one, or contact us to raise the limit.") |
 | Queue name | 1 to 64 lowercase letters, digits, `-` and `_` |
 | Message | 256 KB of text |
 | Messages per send | 10 |
@@ -100,7 +100,7 @@ Your own domains for APIs and functions (see [Custom domains](domains.md)):
 
 | Limit | Standard |
 |---|---|
-| Domains per workspace | 5 |
+| Domains per tenant | 5 |
 | A domain | 253 characters; no IP addresses, wildcards or names under `maizehost.com` |
 | Time for it to point at us | 72 hours, then it fails |
 
@@ -108,13 +108,13 @@ Your own domains for APIs and functions (see [Custom domains](domains.md)):
 
 | Limit | Value |
 |---|---|
-| Working access tokens per workspace | 20 ("A workspace can have up to 20 access tokens. Revoke one first.") |
+| Working access tokens per tenant | 20 ("A tenant can have up to 20 access tokens. Revoke one first.") |
 | Token name | 60 characters |
 | Token expiry | 30, 90 or 365 days, or never |
 | API requests per token | 120 a minute (`429` with `Retry-After` when over) |
 | Log lines per request | 1 to 1000 (100 by default) |
 
-## A paused workspace
+## A paused tenant
 
-If a workspace has an unpaid invoice, its functions are paused: calls to them answer `402` "This function is paused.
+If a tenant has an unpaid invoice, its functions are paused: calls to them answer `402` "This function is paused.
 The account has an unpaid invoice." and changes are refused. Paying the invoice in the console brings them back.

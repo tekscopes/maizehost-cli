@@ -156,7 +156,7 @@ A body that isn't text (an object, a list) is sent as its JSON text. See [the AP
 | `maxReceives` | Failed tries before a message moves to the holding queue. | 5 | 1 to 50 |
 
 A setting left out of `maizehost.yaml` keeps the queue's value (or the default for a new queue). A queue's name and
-region can't change: it's made in the function's region (`region:` in the file), or the workspace's.
+region can't change: it's made in the function's region (`region:` in the file), or the tenant's.
 
 ## Emptying and deleting
 
@@ -168,9 +168,9 @@ maizehost queues delete orders --yes    # the queue, its holding queue and every
 A queue a function runs on can't be deleted: "Detach it from orders-worker first". Delete that function, or point it
 at another queue, first.
 
-## Paused workspaces
+## Paused tenants
 
-While a workspace is paused for an unpaid invoice, its queue functions don't run: messages wait in the queue (up to
+While a tenant is paused for an unpaid invoice, its queue functions don't run: messages wait in the queue (up to
 its retention) and are handled once it's paid.
 
 ## Billing
@@ -181,4 +181,4 @@ in the console.
 
 ## Limits
 
-A workspace can have 20 queues; contact us to raise it. See [Limits](limits.md#queues).
+A tenant can have 20 queues; contact us to raise it. See [Limits](limits.md#queues).

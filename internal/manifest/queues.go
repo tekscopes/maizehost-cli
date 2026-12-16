@@ -33,7 +33,7 @@ var (
 	queueHints       = map[string]string{
 		"visibilityTimeoutSec": "visibilityTimeout",
 		"name":                 "the name is the key under queues",
-		"region":               "a queue is made in the function's region, or the workspace's",
+		"region":               "a queue is made in the function's region, or the tenant's",
 	}
 	queueNameRe = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 )

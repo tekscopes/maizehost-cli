@@ -24,7 +24,7 @@ There are two ways to deploy. Both make the function if it doesn't exist yet, or
 
 | | One call | Two calls |
 |---|---|---|
-| Zip size | up to 5 MB | up to 100 MB (your workspace's code limit) |
+| Zip size | up to 5 MB | up to 100 MB (your tenant's code limit) |
 | How | the zip and the settings in one multipart request | get an upload link, upload the zip, then deploy |
 
 ## One call (zips up to 5 MB)
@@ -57,7 +57,7 @@ The answer is `201 Created` when the function was made, or `200 OK` when it was 
 ## Two calls (any size up to your code limit)
 
 **1. Get an upload link.** For a function that doesn't exist yet, you can say which region it will be in (a region
-from the console's list). Leave the body out to use your workspace's default region.
+from the console's list). Leave the body out to use your tenant's default region.
 
 ```sh
 UPLOAD=$(curl -fsS -X POST "$API/functions/$NAME/uploads" \
@@ -166,7 +166,7 @@ A deploy that failed after it started also names its `deployId`. The version tha
 ## Apply an API
 
 An [API](../docs/apis.md) puts routes to your functions behind one address, `https://<slug>.fn.maizehost.com`.
-`PUT` the API you want; it's made if your workspace has none by that slug, and changed to match otherwise. This
+`PUT` the API you want; it's made if your tenant has none by that slug, and changed to match otherwise. This
 needs the **functions:deploy** scope.
 
 ```sh

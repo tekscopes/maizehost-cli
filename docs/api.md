@@ -7,12 +7,12 @@ The CLI and the GitHub Action use this API. You can call it yourself from any la
   No token needed. Load it into your API tool or generate a client from it.
 - **Format:** JSON in and out, with real HTTP statuses.
 
-Functions are addressed by **name** within your workspace. The token says which workspace, so there's nothing else to
+Functions are addressed by **name** within your tenant. The token says which tenant, so there's nothing else to
 send.
 
 ## Authentication
 
-Send a workspace access token in the `Authorization` header:
+Send a tenant access token in the `Authorization` header:
 
 ```
 Authorization: Bearer mzh_...
@@ -22,10 +22,10 @@ Make tokens in the console under **Team → Access tokens**:
 
 - A token is `mzh_` followed by 40 letters and digits. It's shown **once**, when you make it; we keep only a hash.
 - Give it a name, the scopes it needs, and an expiry: 30, 90 or 365 days, or never.
-- A workspace can have up to 20 working tokens. Revoke ones you no longer use.
+- A tenant can have up to 20 working tokens. Revoke ones you no longer use.
 - The console shows when each token was last used.
-- A token acts as the person who made it, in the workspace it was made in. It stops working if it's revoked, if it
-  expires, or if that person is no longer a member of the workspace (or can no longer do that there).
+- A token acts as the person who made it, in the tenant it was made in. It stops working if it's revoked, if it
+  expires, or if that person is no longer a member of the tenant (or can no longer do that there).
 
 ### Scopes
 
@@ -75,7 +75,7 @@ curl -fsS https://api.maizehost.com/v1/functions -H "Authorization: Bearer $MAIZ
   `X-Api-Key` header.
 - `access` is `public` or `private` for an HTTP function, `null` for a scheduled one.
 - `architecture` is the processor it runs on: `x86` or `arm`.
-- `status` is, for example, `ACTIVE`, `PENDING`, `PAUSED` (the workspace has an unpaid invoice) or `FAILED`.
+- `status` is, for example, `ACTIVE`, `PENDING`, `PAUSED` (the tenant has an unpaid invoice) or `FAILED`.
 
 ### Read a function
 
@@ -109,7 +109,7 @@ API keys. This can't be undone.
 
 ## Deploying
 
-A deploy **makes** the function when your workspace has none by that name, and **changes** it when it has. Every
+A deploy **makes** the function when your tenant has none by that name, and **changes** it when it has. Every
 successful change is a new version, made live straight away. See [Versions](versions.md).
 
 ### Get an upload link
@@ -127,7 +127,7 @@ Optional body: `{ "region": "…" }`, where a function that isn't made yet will 
 }
 ```
 
-`PUT` the zip to `uploadUrl` before `expiresAt` (15 minutes). It takes at most `maxBytes`, your workspace's code
+`PUT` the zip to `uploadUrl` before `expiresAt` (15 minutes). It takes at most `maxBytes`, your tenant's code
 limit. The link carries its own permission, so don't send your token to it. Then deploy with the `uploadId`.
 
 ### Deploy
@@ -420,7 +420,7 @@ An API puts routes to your functions behind one address, `https://<slug>.fn.maiz
 
 ### Apply an API
 
-`PUT /apis/{slug}` makes the API if your workspace has none by that slug, and otherwise changes it to match the body.
+`PUT /apis/{slug}` makes the API if your tenant has none by that slug, and otherwise changes it to match the body.
 This is what `maizehost deploy` does for each API in `maizehost.yaml`.
 
 ```json
@@ -457,7 +457,7 @@ Each route:
 |---|---|---|
 | `method` | text | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `ANY`. |
 | `path` | text | `/orders/{id}`; `{name+}` takes the rest of the path, last part only. Up to 200 characters. |
-| `function` | text | A function's **name** in your workspace. |
+| `function` | text | A function's **name** in your tenant. |
 | `target` | text or number | `live` (default) or a kept version's number. |
 | `stagingTarget` | text, number or `null` | What the staging address runs; `null` (default) runs `target`. |
 | `auth` | text | `none` (default), `key` or `jwt` (needs the API's `jwt`). |
@@ -551,7 +551,7 @@ fine. Alerts are checked every 5 minutes:
 
 The window is 5, 15 (default) or 60 minutes. A function can have up to 10 alerts.
 
-Who's told: the workspace owner always gets a notice in the console (and by email, as their notification settings
+Who's told: the tenant owner always gets a notice in the console (and by email, as their notification settings
 say); each address in `emails` gets an email; and the `webhookUrl`, if there is one, gets a signed POST.
 
 ### List alerts
@@ -723,11 +723,11 @@ queue. See the [Queues guide](queues.md). Queues are addressed by their **name**
 
 | Field | Range | Default |
 |---|---|---|
-| `name` | 1 to 64 lowercase letters, digits, `-` and `_`; unique in the workspace | |
+| `name` | 1 to 64 lowercase letters, digits, `-` and `_`; unique in the tenant | |
 | `visibilityTimeoutSec` | 0 to 43200: seconds a message being handled is hidden from others | 30 |
 | `retentionHours` | 1 to 336: hours an unhandled message is kept | 96 |
 | `maxReceives` | 1 to 50: failed tries before a message is held | 5 |
-| `region` | a region from the console's list | the workspace's |
+| `region` | a region from the console's list | the tenant's |
 
 ### Read a queue
 
@@ -833,8 +833,8 @@ A domain looks like this:
 
 - The domain: up to 253 characters, without `https://`, a path or a port; not an IP address; no wildcards; not under
   `maizehost.com`. It's kept in lowercase.
-- `409` `conflict` when the domain is already added, in this workspace or another.
-- `400` `invalid_request` past 5 domains in the workspace, or for a function that isn't an HTTP function.
+- `409` `conflict` when the domain is already added, in this tenant or another.
+- `400` `invalid_request` past 5 domains in the tenant, or for a function that isn't an HTTP function.
 
 ### Read a domain
 
@@ -859,10 +859,10 @@ A deploy, rollback or settings change that failed after it was recorded also has
 | 400 | `invalid_request` | The request was refused; `message` says why. |
 | 400 | `limit_reached` | It would go over a limit, e.g. "You can have up to 50 functions." See [Limits](limits.md). |
 | 401 | `unauthorized` | No token, or one that's unknown, revoked or expired. |
-| 402 | `payment_required` | The workspace is paused for an unpaid invoice, or isn't set up for billing yet. |
-| 403 | `forbidden` | The token doesn't have the scope this call needs, or the workspace is suspended. |
-| 404 | `not_found` | No function, deploy, API or key by that name, id or slug in this workspace. |
-| 409 | `conflict` | The function is busy with another change, or the workspace is still being set up. Try again shortly. |
+| 402 | `payment_required` | The tenant is paused for an unpaid invoice, or isn't set up for billing yet. |
+| 403 | `forbidden` | The token doesn't have the scope this call needs, or the tenant is suspended. |
+| 404 | `not_found` | No function, deploy, API or key by that name, id or slug in this tenant. |
+| 409 | `conflict` | The function is busy with another change, or the tenant is still being set up. Try again shortly. |
 | 429 | `rate_limited` | Too many requests with this token. Wait for the `Retry-After` seconds. |
 | 500 | `internal` | Something went wrong on our side. The message has a reference you can quote to us. |
 

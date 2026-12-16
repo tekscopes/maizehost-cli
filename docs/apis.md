@@ -84,7 +84,7 @@ A route is `"<METHOD> <path>"` and the function that answers it:
   `ANY`. `/orders/{id}` and `/orders/{orderId}` are the same route, so only one of them can be in the file.
 - A path that matches no route answers `404` "No route matches GET /x."; a path whose routes take other methods
   answers `405`, with an `Allow` header.
-- **The function** is a function in the same workspace, by name. Leave it out to use the file's own `function`. Any
+- **The function** is a function in the same tenant, by name. Leave it out to use the file's own `function`. Any
   function works, whatever its own access setting: callers reach it through the API's rules, not its own address.
 - **`routes` is the whole set.** Each deploy makes the API's routes exactly the file's: routes in the file and not
   in the API are added, routes in both are updated, and routes in the API but not in the file are **removed**.
@@ -301,7 +301,7 @@ so behind.
 ## Billing
 
 API calls are billed **per million calls**, on top of the functions they run (which are billed as usual). The price is
-in the console's price list. A workspace with an unpaid invoice has its APIs paused: calls answer `402` until the
+in the console's price list. A tenant with an unpaid invoice has its APIs paused: calls answer `402` until the
 invoice is paid.
 
 ## Disabling and deleting
@@ -319,7 +319,7 @@ it out of `maizehost.yaml` too, or the next deploy makes it again.
 
 | Limit | Standard |
 |---|---|
-| APIs per workspace | 20 |
+| APIs per tenant | 20 |
 | Routes per API | 100 |
 | Keys per API | 50 |
 | Rate limit when none is set | 50 calls a second |

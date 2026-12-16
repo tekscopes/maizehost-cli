@@ -83,7 +83,7 @@ Through the API: `POST /v1/functions/{name}/rollback` with `{ "version": 6 }`.
 ## Which versions are kept
 
 Each function keeps its newest 10 versions, plus the live one if it's older. When a new version is made, the oldest
-beyond that are no longer kept and can't be rolled back to. (Your workspace's number may differ: see
+beyond that are no longer kept and can't be rolled back to. (Your tenant's number may differ: see
 [Limits](limits.md).)
 
 ## Deploy history

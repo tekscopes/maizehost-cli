@@ -4,7 +4,7 @@ A **cache** is a Redis server we run for you, for sessions, queues of small jobs
 keep in memory. Each is reached at **its own address** on port 6379, always over TLS, from the addresses you allow:
 
 ```
-sessions-k2p9.cache.maizehost.com:6379
+sessions-k2p9.db.maizehost.com:6379
 ```
 
 You pick a **plan** (its memory) and pay **monthly in advance**. The **first cache in a region** also starts that
@@ -49,7 +49,7 @@ maizehost cache create sessions --plan cache-small --yes
 ```
 
 ```
-✓ Cache sessions created · PROVISIONING (setting up, up to 15 minutes) · sessions-k2p9.cache.maizehost.com
+✓ Cache sessions created · PROVISIONING (setting up, up to 15 minutes) · sessions-k2p9.db.maizehost.com
 Token: 7Hq…
 Copy this token now. It won't be shown again; you can make a new one later.
 ```
@@ -59,7 +59,7 @@ The **token** is the cache's password: it's shown **once**. Keep it in your app'
 
 - `--allow` says who may connect: IPv4 addresses or ranges (comma-separated), `me` (this computer's address, the
   default) or `anywhere`.
-- `--region` picks where it runs (default the workspace's); `--version` the Redis version (default the newest).
+- `--region` picks where it runs (default the tenant's); `--version` the Redis version (default the newest).
 - A name is 3 to 40 lowercase letters, digits or `-`, starting with a letter.
 
 ## Connecting
@@ -78,7 +78,7 @@ or Ubuntu: `sudo apt install redis-tools`).
 Apps connect with `rediss://` (two s: TLS):
 
 ```
-rediss://default:<token>@sessions-k2p9.cache.maizehost.com:6379
+rediss://default:<token>@sessions-k2p9.db.maizehost.com:6379
 ```
 
 `maizehost cache show sessions` prints the address, the port and the allowed IPs.
