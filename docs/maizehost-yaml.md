@@ -209,8 +209,9 @@ trigger:
   http: { apiKey: true }
 ```
 
-Both give the function an address like `https://fn.maizehost.com/<id>`. Any path and query after it reach your
-function: `https://fn.maizehost.com/<id>/orders?status=paid`.
+Both give the function its own address, like `https://7k3x9p2mqa.fn.maizehost.com`: its `shortId` (10 lowercase
+letters and digits, starting with a digit) in front of `fn.maizehost.com`. It never changes. Any path and query after
+it reach your function: `https://7k3x9p2mqa.fn.maizehost.com/orders?status=paid`.
 
 **A schedule.** The function runs on a timer and has no address. Give one of:
 

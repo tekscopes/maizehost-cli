@@ -52,7 +52,7 @@ That's it. On every push to `main`, the function in `maizehost.yaml` gets a new 
 | Output | Example | What it is |
 |---|---|---|
 | `version` | `7` | The function's version that is live now. |
-| `url` | `https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07` | The function's address. Empty for a scheduled function. |
+| `url` | `https://7k3x9p2mqa.fn.maizehost.com` | The function's address. Empty for a scheduled function. |
 | `deploy-id` | `3c1e…` | The deploy's id. Look it up with `GET /v1/deploys/{deployId}`. |
 | `unchanged` | `false` | `true` when this commit was already live and nothing else changed, so no new version was made. |
 | `apis` | `[{"slug":"shop","url":"https://shop.fn.maizehost.com","created":false,"changes":{…}}]` | The [APIs](../docs/apis.md) in the config, as JSON (`[]` when there are none). Read it with `fromJSON`. |

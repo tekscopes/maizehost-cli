@@ -6,7 +6,7 @@ Let's Encrypt) and renew it for you.
 
 ```
 https://api.example.com/orders/A-1001    →  the API shop, as at https://shop.fn.maizehost.com/orders/A-1001
-https://hooks.example.com/stripe         →  the function hook, as at https://fn.maizehost.com/<id>/stripe
+https://hooks.example.com/stripe         →  the function hook, as at https://<shortId>.fn.maizehost.com/stripe
 ```
 
 ## Add a domain
@@ -70,7 +70,7 @@ us, the renewal can't happen, and when the certificate expires the domain fails.
   same routes, keys, sign-in tokens, CORS, address lists and rate limits, and its calls count in its usage. The
   staging address has no custom domain.
 - **A function** gets the whole path: `https://hooks.example.com/stripe?x=1` reaches the function as `/stripe?x=1`,
-  as `https://fn.maizehost.com/<id>/stripe?x=1` does. A private function still needs its API key in `X-Api-Key`.
+  as `https://<shortId>.fn.maizehost.com/stripe?x=1` does. A private function still needs its API key in `X-Api-Key`.
   Only HTTP functions can have a domain; put any other function behind an API.
 - Plain `http://` requests are sent on to `https://`.
 - An address we don't serve answers `404` "There's no function or API at this address." That's also the answer

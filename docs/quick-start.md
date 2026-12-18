@@ -100,7 +100,7 @@ maizehost deploy
 
 ```
 Packing 2 files (1.2 KB)
-✓ hello version 1 is live · https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+✓ hello version 1 is live · https://7k3x9p2mqa.fn.maizehost.com
 ```
 
 The first deploy makes the function. Each deploy after that makes a new version and makes it live.
@@ -108,7 +108,7 @@ The first deploy makes the function. Each deploy after that makes a new version 
 ## 6. Call it
 
 ```sh
-curl https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+curl https://7k3x9p2mqa.fn.maizehost.com
 ```
 
 ```json
@@ -121,7 +121,7 @@ Any path and query after the address reach your function too, e.g. `…/0f8d4b3e
 console (open the function → **API keys**) and send it in the `X-Api-Key` header:
 
 ```sh
-curl -H "X-Api-Key: mzk_..." https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+curl -H "X-Api-Key: mzk_..." https://7k3x9p2mqa.fn.maizehost.com
 ```
 
 ## 7. Look around

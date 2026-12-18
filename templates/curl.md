@@ -49,7 +49,7 @@ The answer is `201 Created` when the function was made, or `200 OK` when it was 
   "function": "orders-webhook",
   "version": 7,
   "status": "LIVE",
-  "url": "https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07",
+  "url": "https://7k3x9p2mqa.fn.maizehost.com",
   "unchanged": false
 }
 ```

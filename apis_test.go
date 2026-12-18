@@ -48,7 +48,7 @@ func TestDeployFunctionThenEachAPI(t *testing.T) {
 	h.handle("PUT", "/v1/apis/admin-api", 200, adminSame)
 
 	h.wantExit(h.run("deploy"), exitOK)
-	want := "✓ orders-read version 7 is live · https://fn.maizehost.com/f-1\n" +
+	want := "✓ orders-read version 7 is live · https://7k3x9p2mqa.fn.maizehost.com\n" +
 		"✓ API shop made · https://shop.fn.maizehost.com · 3 routes added, settings changed\n" +
 		"✓ API admin-api unchanged\n"
 	if h.stdout.String() != want {
@@ -88,7 +88,7 @@ func TestDeployJSONWithAPIs(t *testing.T) {
 	h.handle("PUT", "/v1/apis/shop", 201, strings.Replace(shopMade, `"created":true`, `"created":false`, 1)) // 201 alone says made
 	h.handle("PUT", "/v1/apis/admin-api", 200, adminSame)
 	h.wantExit(h.run("deploy", "--json"), exitOK)
-	want := `{"function":"orders","version":7,"url":"https://fn.maizehost.com/f-1","deployId":"d-1","unchanged":false,"apis":[` +
+	want := `{"function":"orders","version":7,"url":"https://7k3x9p2mqa.fn.maizehost.com","deployId":"d-1","unchanged":false,"apis":[` +
 		`{"slug":"shop","url":"https://shop.fn.maizehost.com","created":true,"changes":{"added":3,"updated":0,"removed":0,"settings":true}},` +
 		`{"slug":"admin-api","url":"https://admin-api.fn.maizehost.com","created":false,"changes":{"added":0,"updated":0,"removed":0,"settings":false}}]}` + "\n"
 	if h.stdout.String() != want {

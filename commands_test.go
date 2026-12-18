@@ -199,7 +199,7 @@ func TestTokenIsNeverPrinted(t *testing.T) {
 
 func TestFunctionsListAndShow(t *testing.T) {
 	h := newHarness(t)
-	h.handle("GET", "/v1/functions", 200, `{"functions":[{"name":"zeta","id":"2","runtime":"Python 3.12","url":null,"access":null,"liveVersion":null,"status":"ACTIVE"},{"name":"alpha","id":"1","runtime":"Node.js 20","url":"https://fn.maizehost.com/1","access":"public","liveVersion":4,"status":"ACTIVE"}]}`)
+	h.handle("GET", "/v1/functions", 200, `{"functions":[{"name":"zeta","id":"2","runtime":"Python 3.12","url":null,"access":null,"liveVersion":null,"status":"ACTIVE"},{"name":"alpha","id":"1","runtime":"Node.js 20","url":"https://1aaaaaaaaa.fn.maizehost.com","access":"public","liveVersion":4,"status":"ACTIVE"}]}`)
 	h.wantExit(h.run("functions", "list"), exitOK)
 	lines := strings.Split(strings.TrimSpace(h.stdout.String()), "\n")
 	if len(lines) != 3 || !strings.HasPrefix(lines[0], "NAME") || !strings.HasPrefix(lines[1], "alpha") || !strings.Contains(lines[1], "v4") || !strings.HasPrefix(lines[2], "zeta") {
@@ -215,7 +215,7 @@ func TestFunctionsListAndShow(t *testing.T) {
 		t.Fatalf("stdout %q", h.stdout.String())
 	}
 
-	h.handle("GET", "/v1/functions/alpha", 200, `{"name":"alpha","id":"1","runtime":"Node.js 20","url":"https://fn.maizehost.com/1","access":"public","liveVersion":4,"status":"ACTIVE","handler":"index.handler","memoryMb":256,"timeoutSec":30,"trigger":"http","schedule":null,"region":"lagos-1","regionName":"Lagos","envKeys":["A","B"]}`)
+	h.handle("GET", "/v1/functions/alpha", 200, `{"name":"alpha","id":"1","runtime":"Node.js 20","url":"https://1aaaaaaaaa.fn.maizehost.com","access":"public","liveVersion":4,"status":"ACTIVE","handler":"index.handler","memoryMb":256,"timeoutSec":30,"trigger":"http","schedule":null,"region":"lagos-1","regionName":"Lagos","envKeys":["A","B"]}`)
 	h.wantExit(h.run("functions", "show", "alpha"), exitOK)
 	out := h.stdout.String()
 	for _, want := range []string{"Handler", "index.handler", "256 MB", "30 s", "Lagos", "Settings", "A, B", "Live version"} {

@@ -51,7 +51,7 @@ The CLI picks the right way to upload for you.
 
 ## Calling your functions
 
-At `https://fn.maizehost.com/<id>`:
+At `https://<shortId>.fn.maizehost.com`:
 
 | Limit | Value | Answer when over |
 |---|---|---|

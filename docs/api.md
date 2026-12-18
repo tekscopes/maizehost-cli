@@ -59,8 +59,9 @@ curl -fsS https://api.maizehost.com/v1/functions -H "Authorization: Bearer $MAIZ
     {
       "name": "orders-webhook",
       "id": "0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07",
+      "shortId": "7k3x9p2mqa",
       "runtime": "Node.js 20",
-      "url": "https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07",
+      "url": "https://7k3x9p2mqa.fn.maizehost.com",
       "access": "public",
       "liveVersion": 7,
       "architecture": "x86",
@@ -71,7 +72,8 @@ curl -fsS https://api.maizehost.com/v1/functions -H "Authorization: Bearer $MAIZ
 }
 ```
 
-- `url` is the function's address. A scheduled function has none (`null`). A private one needs an API key in the
+- `url` is the function's own address, `https://<shortId>.fn.maizehost.com`; any path and query after it reach the
+  function. `shortId` never changes. A scheduled function has none (`null`). A private one needs an API key in the
   `X-Api-Key` header.
 - `access` is `public` or `private` for an HTTP function, `null` for a scheduled one.
 - `architecture` is the processor it runs on: `x86` or `arm`.
@@ -169,7 +171,7 @@ The answer is `201 Created` when the function was made, `200 OK` when it was cha
   "function": "orders-webhook",
   "version": 7,
   "status": "LIVE",
-  "url": "https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07",
+  "url": "https://7k3x9p2mqa.fn.maizehost.com",
   "unchanged": false
 }
 ```

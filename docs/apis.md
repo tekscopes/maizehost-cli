@@ -34,7 +34,7 @@ maizehost deploy
 
 ```
 Packing 2 files (1.2 KB)
-✓ orders-read version 3 is live · https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+✓ orders-read version 3 is live · https://7k3x9p2mqa.fn.maizehost.com
 ✓ API shop made · https://shop.fn.maizehost.com · 2 routes added, settings changed
 ```
 

@@ -8,7 +8,7 @@ curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/i
 maizehost login --token mzh_…      # an access token from the console: Team → Access tokens
 maizehost init --runtime nodejs20  # writes maizehost.yaml and a hello handler
                                    # (or: maizehost templates, then maizehost init --template webhook-node)
-maizehost deploy                   # ✓ my-function version 1 is live · https://fn.maizehost.com/…
+maizehost deploy                   # ✓ my-function version 1 is live · https://….fn.maizehost.com
 ```
 
 Windows: download `maizehost_windows_amd64.zip` (or `_arm64`) from

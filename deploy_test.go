@@ -26,7 +26,7 @@ env:
 exclude: ["*.zip"]
 `
 
-const deployed = `{"deployId":"d-1","function":"orders","version":7,"status":"LIVE","url":"https://fn.maizehost.com/f-1","unchanged":false}`
+const deployed = `{"deployId":"d-1","function":"orders","version":7,"status":"LIVE","url":"https://7k3x9p2mqa.fn.maizehost.com","unchanged":false}`
 
 func zipNames(t *testing.T, b []byte) []string {
 	t.Helper()
@@ -76,7 +76,7 @@ func TestDeploySmallZipIsOneMultipartRequest(t *testing.T) {
 	h.handle("POST", "/v1/functions/orders/deploy", 201, deployed)
 
 	h.wantExit(h.run("deploy"), exitOK)
-	if got := h.stdout.String(); got != "✓ orders version 7 is live · https://fn.maizehost.com/f-1\n" {
+	if got := h.stdout.String(); got != "✓ orders version 7 is live · https://7k3x9p2mqa.fn.maizehost.com\n" {
 		t.Fatalf("stdout %q", got)
 	}
 	if !strings.Contains(h.stderr.String(), "Packing 1 file (") {
@@ -179,7 +179,7 @@ func TestDeployJSONOutputKeepsTheFiveKeys(t *testing.T) {
 	h.write("index.js", "x")
 	h.handle("POST", "/v1/functions/orders/deploy", 201, deployed)
 	h.wantExit(h.run("deploy", "--json"), exitOK)
-	want := `{"function":"orders","version":7,"url":"https://fn.maizehost.com/f-1","deployId":"d-1","unchanged":false,"apis":[]}` + "\n"
+	want := `{"function":"orders","version":7,"url":"https://7k3x9p2mqa.fn.maizehost.com","deployId":"d-1","unchanged":false,"apis":[]}` + "\n"
 	if h.stdout.String() != want {
 		t.Fatalf("stdout %q", h.stdout.String())
 	}
@@ -195,7 +195,7 @@ func TestDeployUnchanged(t *testing.T) {
 	h := newHarness(t)
 	h.write("maizehost.yaml", ordersYAML)
 	h.write("index.js", "x")
-	h.handle("POST", "/v1/functions/orders/deploy", 200, `{"deployId":"d-0","function":"orders","version":7,"status":"LIVE","url":"https://fn.maizehost.com/f-1","unchanged":true}`)
+	h.handle("POST", "/v1/functions/orders/deploy", 200, `{"deployId":"d-0","function":"orders","version":7,"status":"LIVE","url":"https://7k3x9p2mqa.fn.maizehost.com","unchanged":true}`)
 	h.wantExit(h.run("deploy"), exitOK)
 	if h.stdout.String() != "✓ unchanged (version 7 is live)\n" {
 		t.Fatalf("stdout %q", h.stdout.String())

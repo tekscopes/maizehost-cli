@@ -165,7 +165,7 @@ after it:
 
 ```
 Packing 214 files (3.4 MB)
-✓ orders-webhook version 7 is live · https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07
+✓ orders-webhook version 7 is live · https://7k3x9p2mqa.fn.maizehost.com
 ✓ API shop · https://shop.fn.maizehost.com · 2 routes added, 1 updated
 ```
 
@@ -218,7 +218,7 @@ Good to know:
 With `--json`, the answer is one line:
 
 ```json
-{"function":"orders-webhook","version":7,"url":"https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07","deployId":"3c1e5f0a-9a57-4c55-8f3e-2b0f1d6c7e11","unchanged":false,"apis":[{"slug":"shop","url":"https://shop.fn.maizehost.com","created":false,"changes":{"added":2,"updated":1,"removed":0,"settings":false}}]}
+{"function":"orders-webhook","version":7,"url":"https://7k3x9p2mqa.fn.maizehost.com","deployId":"3c1e5f0a-9a57-4c55-8f3e-2b0f1d6c7e11","unchanged":false,"apis":[{"slug":"shop","url":"https://shop.fn.maizehost.com","created":false,"changes":{"added":2,"updated":1,"removed":0,"settings":false}}]}
 ```
 
 - `url` is `null` for a scheduled function.
@@ -235,7 +235,7 @@ With `--json`, the answer is one line:
   `unchanged`):
 
 ```json
-{"error":{"code":"invalid_request","message":"API admin: No function named orders-old in this tenant.","api":"admin","applied":["shop"],"deployed":{"function":"orders-webhook","version":7,"url":"https://fn.maizehost.com/0f8d4b3e-b40d-4ce1-bb9d-5cb841cfbe07","deployId":"3c1e5f0a-9a57-4c55-8f3e-2b0f1d6c7e11","unchanged":false}}}
+{"error":{"code":"invalid_request","message":"API admin: No function named orders-old in this tenant.","api":"admin","applied":["shop"],"deployed":{"function":"orders-webhook","version":7,"url":"https://7k3x9p2mqa.fn.maizehost.com","deployId":"3c1e5f0a-9a57-4c55-8f3e-2b0f1d6c7e11","unchanged":false}}}
 ```
 
 ### `maizehost functions list`
