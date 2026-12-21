@@ -9,6 +9,10 @@
 #                              latest    -> $BASE/latest/download/<file>
 #                              a version -> $BASE/download/v<version>/<file>
 #   MAIZEHOST_INSTALL_DIR    where to put the binary (default: /usr/local/bin when writable, else ~/.local/bin)
+#   MAIZEHOST_NO_MODIFY_PATH set to anything to leave your shell's startup file alone
+#
+# When the folder isn't on your PATH, one line is added to your shell's startup file (~/.zshrc, ~/.bashrc or
+# ~/.bash_profile, fish's config.fish, else ~/.profile), once, so new terminal windows find maizehost. Not in CI.
 #
 # Downloads maizehost_<os>_<arch>.tar.gz and checksums.txt, checks the SHA-256 and installs the binary.
 # On Windows, download maizehost_windows_<arch>.zip from the releases page instead.
@@ -85,12 +89,42 @@ mkdir -p "$dir" || fail "couldn't make $dir"
 mv -f "$tmp/maizehost" "$dir/maizehost" || fail "couldn't write $dir/maizehost"
 
 echo "Installed $(MAIZEHOST_NO_UPDATE_CHECK=1 "$dir/maizehost" version | head -n 1) to $dir/maizehost"
+
+# add_to_path adds $1 to PATH in the shell's startup file, once. Sets rc to the file; fails when it can't or shouldn't.
+add_to_path() {
+  [ -z "${MAIZEHOST_NO_MODIFY_PATH:-}" ] || return 1
+  [ -z "${CI:-}" ] || return 1
+  case "$(basename "${SHELL:-sh}")" in
+    zsh) rc="${ZDOTDIR:-$HOME}/.zshrc"; line="export PATH=\"$1:\$PATH\"" ;;
+    bash)
+      if [ "$os" = darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi
+      line="export PATH=\"$1:\$PATH\""
+      ;;
+    fish) rc="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"; line="fish_add_path \"$1\"" ;;
+    *) rc="$HOME/.profile"; line="export PATH=\"$1:\$PATH\"" ;;
+  esac
+  if [ -f "$rc" ] && grep -qxF "$line" "$rc"; then
+    return 0 # added before: nothing to do
+  fi
+  mkdir -p "$(dirname "$rc")" 2>/dev/null || return 1
+  printf '\n# Added by the maizehost installer\n%s\n' "$line" >> "$rc" 2>/dev/null || return 1
+}
+
 case ":${PATH}:" in
   *":$dir:"*) ;;
   *)
     if [ -n "${GITHUB_PATH:-}" ]; then
       echo "$dir" >> "$GITHUB_PATH" # later steps of a GitHub Actions job find it
     fi
-    echo "Add $dir to your PATH to run maizehost from anywhere, e.g.: export PATH=\"$dir:\$PATH\""
+    if add_to_path "$dir"; then
+      echo "Added $dir to your PATH in $rc."
+      case "$rc" in
+        *config.fish) now="fish_add_path \"$dir\"" ;;
+        *) now="export PATH=\"$dir:\$PATH\"" ;;
+      esac
+      echo "Open a new terminal window to use maizehost, or run this in this one: $now"
+    else
+      echo "Add $dir to your PATH to run maizehost from anywhere, e.g.: export PATH=\"$dir:\$PATH\""
+    fi
     ;;
 esac

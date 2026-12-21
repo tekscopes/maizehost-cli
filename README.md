@@ -16,8 +16,8 @@ curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/i
 ```
 
 The script picks the right build for your Mac, checks its checksum and installs `maizehost` to `/usr/local/bin`
-(or `~/.local/bin` if it can't write there). If it says to add a folder to your `PATH`, run the line it prints, then
-open a new Terminal window.
+(or `~/.local/bin` if it can't write there). If that folder isn't on your `PATH`, it adds it for you in your shell's
+startup file (`~/.zshrc` on a standard Mac), so **open a new Terminal window** and `maizehost` works from anywhere.
 
 ### Linux
 
@@ -30,7 +30,9 @@ curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/i
 
 No `curl`? Use `wget -qO- https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh`.
 
-It installs to `/usr/local/bin` when it can write there, otherwise to `~/.local/bin`. To choose the folder, set
+It installs to `/usr/local/bin` when it can write there, otherwise to `~/.local/bin`, which it adds to your `PATH`
+in your shell's startup file (`~/.bashrc`, `~/.zshrc`, fish's `config.fish` or `~/.profile`). **Open a new terminal**
+afterwards. To leave your startup files alone, add `MAIZEHOST_NO_MODIFY_PATH=1` before `sh`. To choose the folder, set
 `MAIZEHOST_INSTALL_DIR`:
 
 ```sh
