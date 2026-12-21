@@ -114,7 +114,20 @@ Your own domains for APIs and functions (see [Custom domains](domains.md)):
 | API requests per token | 120 a minute (`429` with `Retry-After` when over) |
 | Log lines per request | 1 to 1000 (100 by default) |
 
-## A paused tenant
+## Paused functions
 
-If a tenant has an unpaid invoice, its functions are paused: calls to them answer `402` "This function is paused.
-The account has an unpaid invoice." and changes are refused. Paying the invoice in the console brings them back.
+A function can be paused for three reasons. While it's paused, calls to it answer `402` with the reason, changes are
+refused, and scheduled runs are skipped (they aren't caught up later). It runs again once every reason is cleared.
+
+| Reason | What the call answers | What brings it back |
+|---|---|---|
+| An unpaid invoice | "This function is paused. The account has an unpaid invoice." | Paying the invoice in the console |
+| A day of function use couldn't be paid | "This function is paused because a day of function use couldn't be paid. …" | A top-up or a working card: within a minute |
+| The tenant's daily spending limit was reached | "This function is paused for the rest of today: your functions reached the daily spending limit. …" | Raising the limit (at once), or midnight Lagos time |
+
+## Function billing and limits
+
+Where daily billing is on, functions are charged every night for the day before (Lagos time), from your balance, then
+your saved card. Each tenant has a daily spending limit on functions (20 US dollars, or the same in naira, until you
+change it in Billing); you're emailed at 80% of it. Each function runs at most 10 copies at once unless you ask for more
+in the console.
