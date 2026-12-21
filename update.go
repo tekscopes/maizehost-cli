@@ -28,7 +28,8 @@ const latestReleaseURL = "https://api.github.com/repos/tekscopes/maizehost-cli/r
 // installCommand is how to update on macOS and Linux.
 const installCommand = "curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh"
 
-const releasesPage = "https://github.com/tekscopes/maizehost-cli/releases/latest"
+// windowsInstallCommand is how to update on Windows, in PowerShell.
+const windowsInstallCommand = "irm https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.ps1 | iex"
 
 const (
 	updateEvery   = 24 * time.Hour
@@ -144,13 +145,16 @@ func (a *app) latestRelease(ctx context.Context, force bool) string {
 }
 
 // updateNotice is the message for [latest], or "" when this build is already that new.
-func updateNotice(latest string) string {
+func updateNotice(latest string) string { return updateNoticeFor(latest, runtime.GOOS) }
+
+// updateNoticeFor is [updateNotice] for the system goos ("windows" gets the PowerShell command).
+func updateNoticeFor(latest, goos string) string {
 	if !newerThan(latest, version) {
 		return ""
 	}
 	how := "Update: " + installCommand
-	if runtime.GOOS == "windows" {
-		how = "Download it from " + releasesPage
+	if goos == "windows" {
+		how = "Update (in PowerShell): " + windowsInstallCommand
 	}
 	return fmt.Sprintf("A newer maizehost is available: %s (you have %s). %s", latest, "v"+strings.TrimPrefix(version, "v"), how)
 }

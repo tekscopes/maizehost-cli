@@ -18,14 +18,17 @@ curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/i
 ```
 
 The script picks the build for your system and processor, checks its SHA-256 checksum, and installs `maizehost` to
-`/usr/local/bin`, or to `~/.local/bin` when it can't write there. If it uses `~/.local/bin`, make sure that folder is
-on your `PATH`:
+`/usr/local/bin`, or to `~/.local/bin` when it can't write there. When the folder isn't on your `PATH`, it adds it
+in your shell's startup file (once; not in CI; `MAIZEHOST_NO_MODIFY_PATH=1` skips it). Open a new terminal afterwards.
 
-```sh
-export PATH="$HOME/.local/bin:$PATH"
+On Windows, in PowerShell (it installs `maizehost.exe` to `%LOCALAPPDATA%\maizehost\bin` and adds it to your `PATH`;
+`$env:MAIZEHOST_VERSION = "1.2.0"` first for a version):
+
+```powershell
+irm https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.ps1 | iex
 ```
 
-Windows, or by hand: download the archive for your system from
+By hand: download the archive for your system from
 [the releases page](https://github.com/tekscopes/maizehost-cli/releases) (`maizehost_<os>_<arch>.tar.gz`, or `.zip` for
 Windows), check it against `checksums.txt`, unpack it and put `maizehost` (or `maizehost.exe`) on your `PATH`.
 
@@ -801,7 +804,8 @@ maizehost 0.3.1
 A newer maizehost is available: v0.4.0 (you have v0.3.1). Update: curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.sh | sh
 ```
 
-or `You have the latest version.` It says nothing more when it can't tell (no network).
+or `You have the latest version.` On Windows the update line is the PowerShell command (`irm …/install.ps1 | iex`). It
+says nothing more when it can't tell (no network).
 
 #### Newer-version notice
 

@@ -41,20 +41,15 @@ curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/i
 
 ### Windows
 
-Works on Windows 10 and 11, Intel/AMD or ARM. Open **PowerShell** (no administrator rights needed) and paste:
+Works on Windows 10 and 11, Intel/AMD or ARM. Open **PowerShell** (no administrator rights needed) and run:
 
 ```powershell
-$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
-$dir  = "$env:LOCALAPPDATA\maizehost\bin"
-New-Item -ItemType Directory -Force $dir | Out-Null
-Invoke-WebRequest "https://github.com/tekscopes/maizehost-cli/releases/latest/download/maizehost_windows_$arch.zip" -OutFile "$env:TEMP\maizehost.zip"
-Expand-Archive "$env:TEMP\maizehost.zip" -DestinationPath $dir -Force
-Remove-Item "$env:TEMP\maizehost.zip"
-$path = [Environment]::GetEnvironmentVariable('Path', 'User')
-if ($path -notlike "*$dir*") { [Environment]::SetEnvironmentVariable('Path', "$path;$dir", 'User') }
+irm https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.ps1 | iex
 ```
 
-Then **close PowerShell and open a new one**, so it finds `maizehost`.
+The script picks the right build for your PC, checks its checksum, installs `maizehost.exe` to
+`%LOCALAPPDATA%\maizehost\bin` and adds that folder to your `PATH`, so `maizehost` works straight away, in this window
+and in new ones. To leave your `PATH` setting alone, run `$env:MAIZEHOST_NO_MODIFY_PATH = "1"` first.
 
 Prefer to do it by hand? Download `maizehost_windows_amd64.zip` (or `maizehost_windows_arm64.zip` on an ARM PC) from
 [the releases page](https://github.com/tekscopes/maizehost-cli/releases/latest), unzip it and put `maizehost.exe` in a

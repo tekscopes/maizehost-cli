@@ -37,8 +37,11 @@ curl -fsSL https://github.com/tekscopes/maizehost-cli/releases/latest/download/i
 
 The script picks the right build for your machine, checks its checksum and installs `maizehost` to
 `/usr/local/bin` (or `~/.local/bin` if it can't write there, adding that folder to your `PATH` in your shell's startup
-file; open a new terminal window afterwards). On Windows, use the PowerShell steps in the
-[README](../README.md#windows): they install `maizehost.exe` and add it to your `PATH`.
+file; open a new terminal window afterwards). On Windows, run this in PowerShell instead; it installs `maizehost.exe` and adds it to your `PATH`:
+
+```powershell
+irm https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.ps1 | iex
+```
 
 Check it works:
 

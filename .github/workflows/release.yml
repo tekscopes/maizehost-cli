@@ -1,7 +1,7 @@
 # Release the maizehost CLI. Lives at the root of the CLI's public repo: pushing a tag v1.2.0 tests, builds every
-# platform with build.sh and publishes a GitHub Release with the archives, checksums.txt and install.sh, so
+# platform with build.sh and publishes a GitHub Release with the archives, checksums.txt, install.sh and install.ps1, so
 #   <releases>/latest/download/<file>  and  <releases>/download/v1.2.0/<file>
-# are what install.sh downloads.
+# are what install.sh and install.ps1 download.
 name: Release
 
 on:
@@ -29,6 +29,11 @@ jobs:
           go test -race ./...
           bash -n build.sh
           sh -n install.sh
+          if command -v pwsh >/dev/null; then
+            pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'
+          else
+            echo "pwsh not found: install.ps1 not syntax-checked"
+          fi
 
       - name: Build
         run: ./build.sh "${GITHUB_REF_NAME#v}"
@@ -37,5 +42,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/checksums.txt install.sh \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/checksums.txt install.sh install.ps1 \
             --title "maizehost $GITHUB_REF_NAME" --generate-notes --verify-tag

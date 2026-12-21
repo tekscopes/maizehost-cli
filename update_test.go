@@ -193,3 +193,14 @@ func TestNewerThan(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateNoticeOnWindowsIsThePowerShellCommand(t *testing.T) {
+	withVersion(t, "0.3.1")
+	got := updateNoticeFor("v0.4.0", "windows")
+	if !strings.Contains(got, "Update (in PowerShell): irm https://github.com/tekscopes/maizehost-cli/releases/latest/download/install.ps1 | iex") {
+		t.Fatalf("windows notice = %q", got)
+	}
+	if got := updateNoticeFor("v0.4.0", "linux"); !strings.Contains(got, "install.sh | sh") {
+		t.Fatalf("linux notice = %q", got)
+	}
+}
